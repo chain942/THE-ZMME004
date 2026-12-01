@@ -18,7 +18,7 @@ RICEFW: แถว 21 (ZMME004) ใน `THE_RICEFW_List_V2.0_PP_ABAP_Estimate_202
 flowchart TD
   A["Selection screen"] --> B{"Input Method"}
   B -->|"Direct Screen Entry"| C["อ่าน batch จาก MCHA\nmaterial + plant + batch range"]
-  B -->|"Excel Upload"| D["อ่าน worksheet (.xlsx)\nแถว 1 = หัวคอลัมน์"]
+  B -->|"Excel Upload"| D["อ่าน sheet แรกของไฟล์ .xlsx\nแถว 1 = หัวคอลัมน์"]
   C --> E["เช็คสิทธิ์ M_MATE_WRK ทุก plant"]
   D --> E
   E -->|"ไม่ผ่าน"| X["M3 855 แล้วหยุด"]
@@ -46,8 +46,7 @@ flowchart TD
 | `S_CHARG` | Select-option (NO-EXTENSION) | Batch | ว่าง To = batch เดียว |
 | `P_ATN1`–`P_ATN5` | Parameter + F4 + ปุ่มล้าง | Characteristic | F4 กรองตาม batch class ของ material บนจอ |
 | `P_VAL1`–`P_VAL5` | Parameter (lower case) | Value | |
-| `P_FILE` | Parameter + F4 | File name | เลือกไฟล์แล้วโหลดรายชื่อ sheet ทันที |
-| `P_SHEET` | Listbox | Worksheet | ว่าง = sheet แรก |
+| `P_FILE` | Parameter + F4 | File name | อ่านเฉพาะ sheet แรกของไฟล์ |
 
 Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Characteristic,
 `M01` Direct Screen Entry, `M02` Excel Upload, `N01`/`N02` หมายเหตุใต้ block (ช่วง batch, `BLANK`, ตัวคั่น `;`)
@@ -74,7 +73,7 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 | `zmme004_d01.prog.abap` | Class definition |
 | `zmme004_p01.prog.abap` | Class implementation |
 
-แยกเป็น 4 class ตามหน้าที่: `lcl_workbook` (อ่าน .xlsx, cache ไฟล์ล่าสุดไว้เพื่อไม่ต้อง upload ซ้ำตอน F4 กับตอนรัน),
+แยกเป็น 4 class ตามหน้าที่: `lcl_workbook` (upload แล้วอ่าน sheet แรกของ .xlsx),
 `lcl_batch_char` (อ่านและอัปเดต classification แทน FG ZCA01), `lcl_screen` (event ของ selection screen)
 และ `lcl_app` (flow หลัก + ALV) ส่วน `lcx_error` เป็น exception ที่มีข้อความสำหรับแสดงผู้ใช้
 
@@ -82,8 +81,8 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 
 | เดิม | Method | ทำอะไร |
 |---|---|---|
-| ZMMI002 `f4_get_filename` | `lcl_screen=>f4_file` | เลือกไฟล์ + เติม listbox worksheet |
-| `upload_file` | `lcl_app->read_excel`, `lcl_workbook=>read_sheet` | อ่าน sheet เป็นแถว |
+| ZMMI002 `f4_get_filename` | `lcl_screen=>f4_file` | เลือกไฟล์ |
+| `upload_file` | `lcl_app->read_excel`, `lcl_workbook=>read_first_sheet` | อ่าน sheet แรกเป็นแถว |
 | `built_table_upload` | `lcl_app->build_output_table` | สร้างตาราง dynamic สำหรับ ALV |
 | `convert_exit` | `lcl_app=>to_matnr`, `alpha_in` | แปลง key |
 | `update_batch_char` | `lcl_app->update_batches` | วนทีละ batch |
@@ -104,7 +103,7 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 2. เพิ่มโหมด Direct Screen Entry (ไม่มีในของเดิม) ตาม design ใหม่
 3. อ่าน Excel ด้วย `cl_gui_frontend_services=>gui_upload` + `cl_fdt_xl_spreadsheet` แทน
    `KCD_EXCEL_OLE_TO_INT_CONVERT` ซึ่งใช้ OLE และใช้ไม่ได้บน SAP GUI for HTML ผลคือรับเฉพาะ `.xlsx`
-   และเลือก worksheet ได้
+   และอ่านเฉพาะ sheet แรก (design แรกมี listbox เลือก worksheet แต่ functional ให้ตัดออก 01.12.2026)
 4. ตัดหน้าตัวอย่าง Excel template บน selection screen ของ ZMMI002 (text `T00`–`V06`) ตาม design ใหม่
 5. ตัดเช็คสิทธิ์ `ZMME03_SD` / `ZMME03_MM` / `ZMME03_QM` (เช็คตาม prefix ชื่อ characteristic)
    เพราะเป็น object ของ GJS และไม่มีบนระบบ THE ไม่มีเช็คสิทธิ์ราย characteristic group (WH / QC / PRD,
@@ -139,7 +138,7 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 - [ ] Pull ผ่าน abapGit แล้ว syntax check ZMME004 (abaplint ผ่านแล้ว แต่ไม่ได้ตรวจ signature ของ
       `cl_fdt_xl_spreadsheet`, `cl_salv_*`, `cl_gui_frontend_services` เพราะไม่มี stub)
 - [ ] เช็ค text symbols / selection texts ใน SE38 (ส่งมากับ XML แล้ว)
-- [ ] ทดสอบ Excel บน SAP GUI for HTML: เลือกไฟล์ → listbox แสดง sheet → Execute
+- [ ] ทดสอบ Excel บน SAP GUI for HTML: เลือกไฟล์ → Execute (ข้อมูลต้องอยู่ sheet แรก)
 - [ ] ทดสอบค่า `BLANK`, characteristic ชนิด DATE / NUM และ multiple value
 - [x] สิทธิ์ตามกลุ่ม characteristic: ไม่ทำ (ดูข้อ 5)
 - [ ] คุยกับ functional เรื่อง material type Z10/Z20/Z50 ว่าต้องจำกัดไหม
