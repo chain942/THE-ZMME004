@@ -67,55 +67,55 @@
      <ID>S</ID>
      <KEY>P_FILE</KEY>
      <ENTRY>        File name</ENTRY>
-     <LENGTH>17</LENGTH>
+     <LENGTH>25</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>P_MATNR</KEY>
      <ENTRY>        Material</ENTRY>
-     <LENGTH>16</LENGTH>
+     <LENGTH>24</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>P_VAL1</KEY>
      <ENTRY>        Value</ENTRY>
-     <LENGTH>13</LENGTH>
+     <LENGTH>21</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>P_VAL2</KEY>
      <ENTRY>        Value</ENTRY>
-     <LENGTH>13</LENGTH>
+     <LENGTH>21</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>P_VAL3</KEY>
      <ENTRY>        Value</ENTRY>
-     <LENGTH>13</LENGTH>
+     <LENGTH>21</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>P_VAL4</KEY>
      <ENTRY>        Value</ENTRY>
-     <LENGTH>13</LENGTH>
+     <LENGTH>21</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>P_VAL5</KEY>
      <ENTRY>        Value</ENTRY>
-     <LENGTH>13</LENGTH>
+     <LENGTH>21</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>P_WERKS</KEY>
      <ENTRY>        Plant</ENTRY>
-     <LENGTH>13</LENGTH>
+     <LENGTH>21</LENGTH>
     </item>
     <item>
      <ID>S</ID>
      <KEY>S_CHARG</KEY>
      <ENTRY>        Batch</ENTRY>
-     <LENGTH>13</LENGTH>
+     <LENGTH>21</LENGTH>
     </item>
    </TPOOL>
   </asx:values>

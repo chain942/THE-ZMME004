@@ -43,7 +43,7 @@ flowchart TD
 | `R_SCR` / `R_XLS` | Radio | Direct Screen Entry / Excel Upload | สลับ block ที่แสดง |
 | `P_MATNR` | Parameter | Material | โหมดจอ |
 | `P_WERKS` | Parameter | Plant | โหมดจอ |
-| `S_CHARG` | Select-option (NO-EXTENSION) | Batch | ว่าง To = batch เดียว |
+| `S_CHARG` | Select-option | Batch | ว่าง To = batch เดียว, ใส่หลายช่วงได้ |
 | `P_ATN1`–`P_ATN5` | Parameter + F4 + ปุ่มล้าง | Characteristic | F4 กรองตาม batch class ของ material บนจอ |
 | `P_VAL1`–`P_VAL5` | Parameter (lower case) | Value | |
 | `P_FILE` | Parameter + F4 | File name | อ่านเฉพาะ sheet แรกของไฟล์ |

@@ -371,11 +371,11 @@ CLASS lcl_batch_char IMPLEMENTATION.
     DATA lv_date TYPE d.
 
     " Excel ส่งวันที่มาเป็นเลข serial
-    IF matches( val = iv_text regex = `\d{1,5}` ).
+    IF matches( val = iv_text pcre = `\d{1,5}` ).
       lv_date = CONV d( '18991230' ) + CONV i( iv_text ).
       rv_text = lv_date.
 
-    ELSEIF matches( val = iv_text regex = `\d{2}\.\d{2}\.\d{4}` ).
+    ELSEIF matches( val = iv_text pcre = `\d{2}\.\d{2}\.\d{4}` ).
       rv_text = substring( val = iv_text off = 6 len = 4 )
              && substring( val = iv_text off = 3 len = 2 )
              && substring( val = iv_text off = 0 len = 2 ).
