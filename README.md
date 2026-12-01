@@ -107,7 +107,8 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
    และเลือก worksheet ได้
 4. ตัดหน้าตัวอย่าง Excel template บน selection screen ของ ZMMI002 (text `T00`–`V06`) ตาม design ใหม่
 5. ตัดเช็คสิทธิ์ `ZMME03_SD` / `ZMME03_MM` / `ZMME03_QM` (เช็คตาม prefix ชื่อ characteristic)
-   เพราะเป็น object ของ GJS ถ้าต้องการให้สร้าง object ใหม่แล้วเพิ่มกลับ
+   เพราะเป็น object ของ GJS และไม่มีบนระบบ THE ไม่มีเช็คสิทธิ์ราย characteristic group (WH / QC / PRD,
+   `ZTMM_CHAR_GROUP`) ด้วย functional (Nichchar R.) ยืนยันให้ตัดออกเมื่อ 01.12.2026
 6. หา batch class ไม่ตัด clint `765` / `766` และ class `ZMM_INFO%` แบบของเดิม เพราะเป็นค่าเฉพาะระบบ GJS
 7. ค่า `BLANK` ล้างในการเรียก `BAPI_OBJCL_CHANGE` ครั้งเดียวกัน แทน `CACL_OBJECT_VALIDATION_MAINT` +
    `CLAP_DDB_SAVE_CLASSIFICATION` รอบสอง และไม่ต้อง `WAIT UP TO 10 SECONDS` ผลต่าง: ของเดิมลบเฉพาะค่าแรก
@@ -140,4 +141,5 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 - [ ] เช็ค text symbols / selection texts ใน SE38 (ส่งมากับ XML แล้ว)
 - [ ] ทดสอบ Excel บน SAP GUI for HTML: เลือกไฟล์ → listbox แสดง sheet → Execute
 - [ ] ทดสอบค่า `BLANK`, characteristic ชนิด DATE / NUM และ multiple value
-- [ ] คุยกับ functional เรื่องข้อ 5 (สิทธิ์ตามกลุ่ม characteristic) และ material type Z10/Z20/Z50 ว่าต้องจำกัดไหม
+- [x] สิทธิ์ตามกลุ่ม characteristic: ไม่ทำ (ดูข้อ 5)
+- [ ] คุยกับ functional เรื่อง material type Z10/Z20/Z50 ว่าต้องจำกัดไหม
