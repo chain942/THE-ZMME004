@@ -77,12 +77,6 @@
     </item>
     <item>
      <ID>S</ID>
-     <KEY>P_SHEET</KEY>
-     <ENTRY>        Worksheet</ENTRY>
-     <LENGTH>17</LENGTH>
-    </item>
-    <item>
-     <ID>S</ID>
      <KEY>P_VAL1</KEY>
      <ENTRY>        Value</ENTRY>
      <LENGTH>13</LENGTH>

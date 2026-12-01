@@ -19,25 +19,12 @@ CLASS lcl_workbook DEFINITION FINAL.
   PUBLIC SECTION.
     TYPES tt_sheet TYPE STANDARD TABLE OF string_table WITH EMPTY KEY.
 
-    CLASS-METHODS is_open
+    CLASS-METHODS read_first_sheet
       IMPORTING iv_file        TYPE string
-      RETURNING VALUE(rv_open) TYPE abap_bool.
-
-    CLASS-METHODS sheet_names
-      IMPORTING iv_file         TYPE string
-      RETURNING VALUE(rt_names) TYPE string_table
-      RAISING   lcx_error.
-
-    CLASS-METHODS read_sheet
-      IMPORTING iv_file        TYPE string
-                iv_sheet       TYPE string
       RETURNING VALUE(rt_rows) TYPE tt_sheet
       RAISING   lcx_error.
 
   PRIVATE SECTION.
-    CLASS-DATA: gv_file  TYPE string,
-                go_excel TYPE REF TO cl_fdt_xl_spreadsheet.
-
     CLASS-METHODS open
       IMPORTING iv_file         TYPE string
       RETURNING VALUE(ro_excel) TYPE REF TO cl_fdt_xl_spreadsheet
@@ -161,16 +148,9 @@ CLASS lcl_screen DEFINITION FINAL.
   PRIVATE SECTION.
     CLASS-METHODS check_input.
 
-    CLASS-METHODS fill_sheet_list
-      RETURNING VALUE(rv_sheet) TYPE string.
-
     CLASS-METHODS read_screen_field
       IMPORTING iv_field        TYPE dynfnam
       RETURNING VALUE(rv_value) TYPE string.
-
-    CLASS-METHODS update_screen_field
-      IMPORTING iv_field TYPE dynfnam
-                iv_value TYPE string.
 ENDCLASS.
 
 *&---------------------------------------------------------------------*

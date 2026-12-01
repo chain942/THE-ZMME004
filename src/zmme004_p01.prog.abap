@@ -19,32 +19,23 @@ ENDCLASS.
 *&---------------------------------------------------------------------*
 CLASS lcl_workbook IMPLEMENTATION.
 
-  METHOD is_open.
-    rv_open = xsdbool( go_excel IS BOUND AND gv_file = iv_file ).
-  ENDMETHOD.
-
-  METHOD sheet_names.
-    open( iv_file )->if_fdt_doc_spreadsheet~get_worksheet_names(
-      IMPORTING worksheet_names = DATA(lt_names) ).
-
-    rt_names = VALUE #( FOR lv_name IN lt_names ( CONV #( lv_name ) ) ).
-  ENDMETHOD.
-
-  METHOD read_sheet.
+  METHOD read_first_sheet.
     FIELD-SYMBOLS <lt_sheet> TYPE STANDARD TABLE.
 
     DATA(lo_excel) = open( iv_file ).
 
-    DATA(lv_sheet) = iv_sheet.
-    IF lv_sheet IS INITIAL.
-      DATA(lt_names) = sheet_names( iv_file ).
-      lv_sheet = VALUE #( lt_names[ 1 ] OPTIONAL ).
+    lo_excel->if_fdt_doc_spreadsheet~get_worksheet_names(
+      IMPORTING worksheet_names = DATA(lt_names) ).
+
+    IF lt_names IS INITIAL.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = |{ iv_file } has no worksheet|.
     ENDIF.
 
-    DATA(lr_sheet) = lo_excel->if_fdt_doc_spreadsheet~get_itab_from_worksheet( lv_sheet ).
+    DATA(lr_sheet) = lo_excel->if_fdt_doc_spreadsheet~get_itab_from_worksheet( lt_names[ 1 ] ).
     IF lr_sheet IS NOT BOUND.
       RAISE EXCEPTION TYPE lcx_error
-        EXPORTING iv_text = |Worksheet { lv_sheet } not found|.
+        EXPORTING iv_text = |Cannot read the first worksheet of { iv_file }|.
     ENDIF.
 
     ASSIGN lr_sheet->* TO <lt_sheet>.
@@ -66,24 +57,15 @@ CLASS lcl_workbook IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD open.
-    IF is_open( iv_file ).
-      ro_excel = go_excel.
-      RETURN.
-    ENDIF.
-
     DATA(lv_xstring) = upload( iv_file ).
 
     TRY.
-        go_excel = NEW cl_fdt_xl_spreadsheet( document_name = iv_file
-                                              xdocument     = lv_xstring ).
+        ro_excel = NEW #( document_name = iv_file
+                          xdocument     = lv_xstring ).
       CATCH cx_fdt_excel_core.
-        CLEAR: go_excel, gv_file.
         RAISE EXCEPTION TYPE lcx_error
           EXPORTING iv_text = |{ iv_file } is not an Excel workbook (.xlsx)|.
     ENDTRY.
-
-    gv_file  = iv_file.
-    ro_excel = go_excel.
   ENDMETHOD.
 
   METHOD upload.
@@ -422,10 +404,6 @@ CLASS lcl_screen IMPLEMENTATION.
         MODIFY SCREEN FROM ls_screen.
       ENDIF.
     ENDLOOP.
-
-    IF r_xls = abap_true AND lcl_workbook=>is_open( CONV #( p_file ) ).
-      fill_sheet_list( ).
-    ENDIF.
   ENDMETHOD.
 
   METHOD pai.
@@ -464,9 +442,6 @@ CLASS lcl_screen IMPLEMENTATION.
     ENDIF.
 
     p_file = lt_files[ 1 ]-filename.
-
-    update_screen_field( iv_field = 'P_SHEET'
-                         iv_value = fill_sheet_list( ) ).
   ENDMETHOD.
 
   METHOD f4_characteristic.
@@ -533,32 +508,6 @@ CLASS lcl_screen IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
-  METHOD fill_sheet_list.
-    TRY.
-        DATA(lt_names) = lcl_workbook=>sheet_names( CONV #( p_file ) ).
-      CATCH lcx_error INTO DATA(lx_error).
-        MESSAGE lx_error TYPE 'S' DISPLAY LIKE 'E'.
-        RETURN.
-    ENDTRY.
-
-    DATA(lt_list) = VALUE vrm_values( FOR lv_name IN lt_names
-                                      ( key = lv_name  text = lv_name ) ).
-
-    CALL FUNCTION 'VRM_SET_VALUES'
-      EXPORTING
-        id     = 'P_SHEET'
-        values = lt_list
-      EXCEPTIONS
-        OTHERS = 1.
-
-    rv_sheet = p_sheet.
-    IF NOT line_exists( lt_names[ table_line = rv_sheet ] ).
-      rv_sheet = VALUE #( lt_names[ 1 ] OPTIONAL ).
-    ENDIF.
-
-    p_sheet = rv_sheet.
-  ENDMETHOD.
-
   METHOD read_screen_field.
     DATA lt_fields TYPE STANDARD TABLE OF dynpread WITH EMPTY KEY.
 
@@ -577,23 +526,6 @@ CLASS lcl_screen IMPLEMENTATION.
     IF sy-subrc = 0.
       rv_value = VALUE #( lt_fields[ 1 ]-fieldvalue OPTIONAL ).
     ENDIF.
-  ENDMETHOD.
-
-  METHOD update_screen_field.
-    DATA lt_fields TYPE STANDARD TABLE OF dynpread WITH EMPTY KEY.
-
-    DATA(lv_repid) = sy-repid.
-    lt_fields = VALUE #( ( fieldname  = iv_field
-                           fieldvalue = iv_value ) ).
-
-    CALL FUNCTION 'DYNP_VALUES_UPDATE'
-      EXPORTING
-        dyname     = lv_repid
-        dynumb     = sy-dynnr
-      TABLES
-        dynpfields = lt_fields
-      EXCEPTIONS
-        OTHERS     = 1.
   ENDMETHOD.
 
 ENDCLASS.
@@ -653,8 +585,7 @@ CLASS lcl_app IMPLEMENTATION.
 
     DATA lt_columns TYPE STANDARD TABLE OF ty_column WITH EMPTY KEY.
 
-    DATA(lt_sheet) = lcl_workbook=>read_sheet( iv_file  = CONV #( p_file )
-                                               iv_sheet = CONV #( p_sheet ) ).
+    DATA(lt_sheet) = lcl_workbook=>read_first_sheet( CONV #( p_file ) ).
 
     " หัวตาราง: MATNR, PLANT, BATCH แล้วตามด้วยชื่อ characteristic
     DATA(lt_header) = VALUE string_table( lt_sheet[ 1 ] OPTIONAL ).
