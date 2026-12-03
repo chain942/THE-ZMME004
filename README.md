@@ -1,9 +1,60 @@
 # ZMME004 — Update Batch Characteristic
 
-QC ใช้โปรแกรมนี้อัปเดตค่า batch characteristic (class type 023) หลังตรวจสินค้าที่ผลิตเองและ coil
-โดยเลือกได้ 2 วิธี คือกรอกบนหน้าจอ (ค่าชุดเดียวกันลงทุก batch ในช่วงที่เลือก)
-หรืออัปโหลด Excel (หนึ่งแถวต่อหนึ่ง batch) จากนั้นแสดง ALV บอกผลทีละ batch
-รันแบบ online ผ่าน T-code `ZMME004`
+ใช้ T-code `ZMME004` ใน SAP GUI เพื่อบันทึกหรือแก้ **Characteristic ของ Batch ที่มีอยู่แล้ว** เช่น เลขใบรับรอง เลข Heat และค่าผลตรวจ QC โดยแก้ได้หลาย Batch ในครั้งเดียว โปรแกรมแสดงผลราย Batch ใน ALV และตรวจค่าที่บันทึกได้ใน `MSC3N` ที่แท็บ **Classification**
+
+## เลือกโหมดให้ตรงกับงาน
+
+| โหมด | ใช้เมื่อ | เมื่อกด Execute (F8) |
+|---|---|---|
+| **Direct Screen Entry** | ต้องใส่ค่าเหมือนกันให้ Batch หนึ่งรายการหรือหลายรายการใน Material และ Plant เดียวกัน | บันทึกทันที แล้วแสดงผล |
+| **Excel Upload** | แต่ละ Batch มีค่าต่างกัน หรือต้องอัปโหลดข้อมูลหลาย Material หรือ Plant | เปิด **Preview** ให้ตรวจค่า แล้วบันทึกเมื่อกด **Update** |
+
+### Direct Screen Entry
+
+1. เลือก **Direct Screen Entry** แล้วกรอก **Material** และ **Plant**
+2. กรอก **Batch** ช่องซ้าย หากแก้ Batch เดียวให้เว้นช่อง **To** หากแก้เป็นช่วงให้กรอกทั้งสองช่อง หรือใช้ปุ่ม **Multiple Selection** ด้านขวาเพื่อเลือกหลายรายการหรือหลายช่วง
+3. เลือก **Characteristic** ด้วย F4 แล้วกรอก **Value** ใส่ได้สูงสุด 5 คู่และต้องกรอกอย่างน้อยหนึ่งคู่ เว้นทั้งสองช่องสำหรับคู่ที่ไม่ใช้
+4. ตรวจ Material, Plant, Batch และ Value แล้วกด **Execute (F8)** โปรแกรมจะใช้ค่าชุดเดียวกันกับทุก Batch ที่พบในรายการที่เลือก จากนั้นแสดงผลราย Batch
+
+ปุ่ม **×** ข้าง Characteristic ใช้ล้างช่องกรอกของคู่นั้น ถ้าต้องการล้างค่าที่บันทึกอยู่ใน SAP ให้เลือก Characteristic และกรอก `BLANK` ในช่อง Value
+
+### Excel Upload
+
+1. เตรียมไฟล์ `.xlsx` บน worksheet แรก แถว 1 เป็นหัวคอลัมน์ แถว 2 เป็นต้นไปเป็นข้อมูล หนึ่งแถวต่อหนึ่ง Batch
+2. วาง **Material**, **Plant**, **Batch** ในคอลัมน์ A, B, C ตามลำดับ ตั้งแต่คอลัมน์ D ใช้ชื่อเทคนิคของ Characteristic ตาม Batch Class ที่เกี่ยวข้อง
+3. เลือก **Excel Upload** ใช้ F4 ที่ **File name** เพื่อเลือกไฟล์ แล้วกด **Execute (F8)**
+4. ตรวจ **Preview** โดยดูคอลัมน์ **Current** (ค่าใน SAP) คู่กับ **Excel** (ค่าที่ขอแก้) และดูคอลัมน์ **Message** แถวสีเหลืองที่ขึ้น `Ready for update` พร้อมให้บันทึก แถวสีแดงแสดงสาเหตุที่ยังอัปเดตไม่ได้
+5. กด **Update** เพื่อบันทึก **ทุกแถวที่ขึ้น `Ready for update`** รวมถึงแถวที่ Filter ซ่อนอยู่ ถ้าต้องการแก้ไฟล์ก่อน ให้กด **Back** ออกจาก Preview แล้วเลือกไฟล์ใหม่
+6. ใน ALV ผลการบันทึก ไฟเขียวคือ Batch ที่บันทึกสำเร็จ ไฟแดงให้ดู **Message** แล้วแก้เฉพาะรายการที่ผิด โปรแกรมบันทึกแยกทีละ Batch
+
+| ค่าที่กรอกใน Excel | ผลที่ต้องการ |
+|---|---|
+| เซลล์ว่าง | เก็บค่าที่มีอยู่ |
+| `BLANK` | ล้างค่าของ Characteristic นั้น |
+| `0` | อัปเดตเป็นศูนย์ หาก Characteristic รับค่านี้ |
+| ค่าอื่น เช่น `CERT-001` | ส่งค่าไปอัปเดตตามชนิดและกติกาของ Characteristic |
+
+ตัวอย่างสมมติ ให้เปลี่ยนชื่อคอลัมน์ D เป็นต้นไปและรหัสในแต่ละแถวเป็นค่าของระบบจริง
+
+| MATNR | PLANT | BATCH | Z_EXAMPLE_CERT | Z_EXAMPLE_RESULT |
+|---|---|---|---|---|
+| MAT001 | 1000 | BATCH001 | CERT-001 | 0 |
+| MAT001 | 1000 | BATCH002 | BLANK | |
+
+แถวแรกขอเปลี่ยนเลขใบรับรองและบันทึกผลเป็นศูนย์ แถวที่สองขอล้างเลขใบรับรองและคงค่าผลตรวจเดิม หากรหัส Batch มีเลขศูนย์นำหน้าที่ต้องรักษา ให้ตั้งคอลัมน์ Batch เป็น **Text** ก่อนกรอกใน Excel
+
+### เมื่อพบข้อความผิดพลาด
+
+| อาการ | สิ่งที่ตรวจ |
+|---|---|
+| เปิดไฟล์ไม่ได้ หรือไม่มีข้อมูล | ตรวจนามสกุล `.xlsx` และดูว่า worksheet แรกมีหัวคอลัมน์และข้อมูลตั้งแต่แถว 2 |
+| `No value to update` | ตรวจว่ามีค่าที่จะเปลี่ยนอย่างน้อยหนึ่งช่อง ถ้าตั้งใจล้างค่าให้ใช้ `BLANK` |
+| Characteristic ไม่อยู่ใน Class | ตรวจชื่อเทคนิคและ Batch Class ของ Material นั้น |
+| อ่าน Batch Classification ไม่ได้ | ตรวจ Material, Batch และ Class Assignment ใน `MSC3N` |
+| โปรแกรมหยุดที่ข้อความสิทธิ์ Plant | ตรวจรหัส Plant ในรายการ และสิทธิ์ของผู้ใช้ใน Plant นั้น |
+| Preview พร้อม แต่ Update ขึ้นไฟแดง | อ่านข้อความจาก SAP ในคอลัมน์ **Message** เช่น ค่าที่ Class ไม่อนุญาตหรือรายการถูกล็อก |
+
+## รายละเอียดสำหรับทีม SAP
 
 > ขอบเขต: ยุบ ZMMI002 (GJS) กับโปรแกรมที่มันเรียก คือ ZMME03_PLEDGE (เฉพาะ path pledge)
 > และ FM `ZCA_UPDATE_BATCH_CHAR` / `ZCA_GET_OBJ_CLASS` ให้เหลือโปรแกรมเดียว ไม่พึ่ง FG ZCA01
@@ -12,7 +63,7 @@ QC ใช้โปรแกรมนี้อัปเดตค่า batch char
 
 RICEFW: แถว 21 (ZMME004) ใน `THE_RICEFW_List_V2.0_PP_ABAP_Estimate_20261103.xlsx`
 
-## โปรแกรมทำอะไร
+### ลำดับการประมวลผล
 
 ```mermaid
 flowchart TD
@@ -20,15 +71,18 @@ flowchart TD
   B -->|"Direct Screen Entry"| C["อ่าน batch จาก MCHA\nmaterial + plant + batch range"]
   B -->|"Excel Upload"| D["อ่าน sheet แรกของไฟล์ .xlsx\nแถว 1 = หัวคอลัมน์"]
   C --> E["เช็คสิทธิ์ M_MATE_WRK ทุก plant"]
-  D --> E
+  D --> P["เช็คสิทธิ์ M_MATE_WRK ทุก plant"]
+  E -->|"ผ่าน"| F["วนทีละ batch"]
   E -->|"ไม่ผ่าน"| X["M3 855 แล้วหยุด"]
-  E --> F["วนทีละ batch"]
+  P -->|"ไม่ผ่าน"| X
+  P -->|"ผ่าน"| V["อ่านค่าเดิมและแสดง Preview"]
+  V -->|"กด Update"| F
+  V -->|"กด Back"| Q["กลับหน้ากรอกข้อมูล"]
   F --> G["หา batch class ของ material\nINOB / KSSK / KLAH"]
   G --> H["BAPI_OBJCL_GETDETAIL\nค่าปัจจุบัน"]
   H --> I["ใส่ค่าใหม่ตามชนิด char\nCHAR / NUM / DATE / CURR"]
   I --> J["BAPI_OBJCL_CHANGE\nCOMMIT หรือ ROLLBACK"]
-  J --> F
-  F --> K["SALV: ไฟ + ค่า + ข้อความ"]
+  J --> K["SALV: ผลการบันทึกราย Batch"]
 ```
 
 กติกาหลัก: อัปเดตเฉพาะ characteristic ที่มีค่า ช่องว่างไม่แตะค่าเดิม ถ้าต้องการล้างค่าให้ใส่คำว่า `BLANK`
@@ -49,7 +103,7 @@ flowchart TD
 | `P_FILE` | Parameter + F4 | File name | อ่านเฉพาะ sheet แรกของไฟล์ |
 
 Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Characteristic,
-`M01` Direct Screen Entry, `M02` Excel Upload, `N01`/`N02` หมายเหตุใต้ block (ช่วง batch, `BLANK`, ตัวคั่น `;`)
+`M01` Direct Screen Entry, `M02` Excel Upload, `N01`/`N02` ข้อความช่วยกรอก Direct Entry, `B04`/`B05` และ `N03`/`N04` ชื่อหน้าจอ ปุ่ม และข้อความบน Excel Preview
 
 ### Excel layout
 
@@ -119,7 +173,7 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 ### Quirk ที่คงไว้ตามต้นฉบับ
 
 - เช็คสิทธิ์ plant ด้วย `M_MATE_WRK` `ACTVT = 03` (display) ทั้งที่โปรแกรมแก้ข้อมูล ถ้า plant ใดไม่ผ่านจะหยุดทั้งไฟล์
-- ไม่เช็คว่า batch มีอยู่จริงในโหมด Excel ปล่อยให้ BAPI ตอบ error กลับมา
+- Excel ตรวจว่าค่า Classification ปัจจุบันอ่านได้ใน Preview ผ่าน `BAPI_OBJCL_GETDETAIL` แล้วอ่านซ้ำตอนกด Update ก่อนรวมค่าจาก Excel
 - object key ใช้ `MCH1` (batch ระดับ material/client) = material 40 ตัว + batch
 - Description ของ characteristic (F4 และหัวคอลัมน์ ALV) อ่านจาก `CABNT` ภาษา `E` เสมอ
   บนระบบนี้มี text แค่ภาษา `E` (บางตัวเก็บข้อความไทยไว้ใต้ `E`)
@@ -138,7 +192,9 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 - [ ] Pull ผ่าน abapGit แล้ว syntax check ZMME004 (abaplint ผ่านแล้ว แต่ไม่ได้ตรวจ signature ของ
       `cl_fdt_xl_spreadsheet`, `cl_salv_*`, `cl_gui_frontend_services` เพราะไม่มี stub)
 - [ ] เช็ค text symbols / selection texts ใน SE38 (ส่งมากับ XML แล้ว)
-- [ ] ทดสอบ Excel บน SAP GUI for HTML: เลือกไฟล์ → Execute (ข้อมูลต้องอยู่ sheet แรก)
-- [ ] ทดสอบค่า `BLANK`, characteristic ชนิด DATE / NUM และ multiple value
+- [ ] ทดสอบ Excel บน SAP GUI for HTML: เลือกไฟล์ → Execute → Preview → Back แล้วตรวจว่าไม่มีค่าเปลี่ยนใน `MSC3N`
+- [ ] ทดสอบ Excel Preview ที่มีทั้งแถวพร้อมบันทึกและแถวผิดพลาด แล้วกด Update ตรวจผลใน ALV และ `MSC3N`
+- [ ] ทดสอบเซลล์ว่าง, `BLANK`, `0` ทั้งกรณีตั้งค่าใหม่และแทนค่าเดิม รวมถึง DATE / NUM และ multiple value
+- [ ] ทดสอบ Direct Screen Entry ว่า Execute บันทึกและแสดง ALV ตามเดิม
 - [x] สิทธิ์ตามกลุ่ม characteristic: ไม่ทำ (ดูข้อ 5)
 - [ ] คุยกับ functional เรื่อง material type Z10/Z20/Z50 ว่าต้องจำกัดไหม

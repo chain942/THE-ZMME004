@@ -59,17 +59,25 @@ CLASS lcl_batch_char DEFINITION FINAL.
       IMPORTING it_chars       TYPE tt_atnam
       RETURNING VALUE(rt_text) TYPE tt_char_text.
 
-    METHODS update
+    METHODS preview
       IMPORTING iv_matnr         TYPE matnr
                 iv_charg         TYPE charg_d
                 it_values        TYPE tt_char_value
       RETURNING VALUE(rs_result) TYPE ty_result.
 
+    METHODS update
+      IMPORTING iv_matnr         TYPE matnr
+                iv_charg         TYPE charg_d
+                it_values        TYPE tt_char_value
+                iv_upload        TYPE abap_bool DEFAULT abap_false
+      RETURNING VALUE(rs_result) TYPE ty_result.
+
   PRIVATE SECTION.
-    CONSTANTS: c_klart     TYPE klah-klart VALUE '023',
-               c_blank     TYPE string     VALUE 'BLANK',
-               c_separator TYPE c          VALUE ';',
-               c_text_lang TYPE spras      VALUE 'E'.
+    CONSTANTS: c_klart          TYPE klah-klart VALUE '023',
+               c_blank          TYPE string     VALUE 'BLANK',
+               c_separator      TYPE c          VALUE ';',
+               c_text_lang      TYPE spras      VALUE 'E',
+               c_relation_equal TYPE atcod      VALUE '1'.
 
     TYPES: BEGIN OF ty_char_def,
              atnam TYPE atnam,
@@ -94,7 +102,13 @@ CLASS lcl_batch_char DEFINITION FINAL.
              num  TYPE tt_num,
              char TYPE tt_char,
              curr TYPE tt_curr,
-           END OF ty_values.
+           END OF ty_values,
+           BEGIN OF ty_prepared,
+             object_key TYPE bapi1003_key-object_long,
+             class      TYPE klasse_d,
+             current    TYPE ty_values,
+             proposed   TYPE ty_values,
+           END OF ty_prepared.
 
     DATA: mt_class_cache TYPE HASHED TABLE OF ty_class_cache WITH UNIQUE KEY matnr,
           mt_char_cache  TYPE HASHED TABLE OF ty_char_cache  WITH UNIQUE KEY class.
@@ -103,6 +117,25 @@ CLASS lcl_batch_char DEFINITION FINAL.
       IMPORTING iv_class        TYPE klasse_d
       RETURNING VALUE(rt_chars) TYPE tt_char_def.
 
+    METHODS prepare_update
+      IMPORTING iv_matnr           TYPE matnr
+                iv_charg           TYPE charg_d
+                it_values          TYPE tt_char_value
+                iv_upload          TYPE abap_bool
+      RETURNING VALUE(rs_prepared) TYPE ty_prepared
+      RAISING   lcx_error.
+
+    METHODS current_value_text
+      IMPORTING is_values      TYPE ty_values
+                iv_charact      TYPE atnam
+      RETURNING VALUE(rv_text) TYPE string.
+
+    METHODS numeric_value_text
+      IMPORTING iv_from        TYPE f
+                iv_to          TYPE f
+                iv_relation    TYPE atcod
+      RETURNING VALUE(rv_text) TYPE string.
+
     METHODS split_values
       IMPORTING it_values        TYPE tt_char_value
       RETURNING VALUE(rt_values) TYPE tt_char_value.
@@ -110,6 +143,7 @@ CLASS lcl_batch_char DEFINITION FINAL.
     METHODS apply_value
       IMPORTING is_char   TYPE ty_char_def
                 iv_value  TYPE string
+                iv_upload TYPE abap_bool
       CHANGING  cs_values TYPE ty_values
       RAISING   lcx_error.
 
@@ -159,16 +193,23 @@ ENDCLASS.
 CLASS lcl_app DEFINITION FINAL.
   PUBLIC SECTION.
     METHODS run.
+    METHODS preview_pbo.
+    METHODS preview_pai.
 
     CLASS-METHODS to_matnr
       IMPORTING iv_text         TYPE string
       RETURNING VALUE(rv_matnr) TYPE matnr.
 
   PRIVATE SECTION.
-    CONSTANTS: c_first_char_col TYPE i VALUE 4.
+    CONSTANTS c_first_char_col TYPE i VALUE 4.
 
-    DATA: mt_chars TYPE tt_atnam,
-          mt_rows  TYPE tt_batch_row.
+    DATA: mt_chars             TYPE tt_atnam,
+          mt_rows              TYPE tt_batch_row,
+          mv_update_requested TYPE abap_bool,
+          mv_has_ready_rows    TYPE abap_bool,
+          mo_preview_dock      TYPE REF TO cl_gui_docking_container,
+          mo_preview_alv       TYPE REF TO cl_salv_table,
+          mr_preview_output    TYPE REF TO data.
 
     METHODS read_excel
       RAISING lcx_error.
@@ -179,15 +220,23 @@ CLASS lcl_app DEFINITION FINAL.
     METHODS check_plant_authority
       RETURNING VALUE(rv_ok) TYPE abap_bool.
 
-    METHODS update_batches.
+    METHODS preview_batches.
+
+    METHODS display_preview
+      RAISING cx_salv_msg cx_salv_not_found lcx_error.
+
+    METHODS update_batches
+      IMPORTING iv_upload TYPE abap_bool DEFAULT abap_false.
 
     METHODS show_result.
 
     METHODS build_output_table
+      IMPORTING iv_preview      TYPE abap_bool DEFAULT abap_false
       RETURNING VALUE(rr_table) TYPE REF TO data.
 
     METHODS set_column_texts
-      IMPORTING io_alv TYPE REF TO cl_salv_table
+      IMPORTING io_alv     TYPE REF TO cl_salv_table
+                iv_preview TYPE abap_bool DEFAULT abap_false
       RAISING   cx_salv_not_found.
 
     METHODS set_column_text
@@ -196,6 +245,7 @@ CLASS lcl_app DEFINITION FINAL.
 
     METHODS column_name
       IMPORTING iv_index       TYPE i
+                iv_prefix      TYPE c DEFAULT 'C'
       RETURNING VALUE(rv_name) TYPE lvc_fname.
 
     METHODS alpha_in

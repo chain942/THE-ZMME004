@@ -192,77 +192,165 @@ CLASS lcl_batch_char IMPLEMENTATION.
                     chars = rt_chars ) INTO TABLE mt_char_cache.
   ENDMETHOD.
 
-  METHOD update.
-    DATA: lv_key    TYPE bapi1003_key-object_long,
-          ls_values TYPE ty_values,
-          lt_return TYPE bapiret2_t.
+  METHOD preview.
+    TRY.
+        DATA(ls_prepared) = prepare_update( iv_matnr  = iv_matnr
+                                            iv_charg  = iv_charg
+                                            it_values = it_values
+                                            iv_upload = abap_true ).
+      CATCH lcx_error INTO DATA(lx_error).
+        rs_result-status = lx_error->get_text( ).
+        RETURN.
+    ENDTRY.
 
-    DATA(lv_class) = batch_class( iv_matnr ).
-    IF lv_class IS INITIAL.
-      rs_result-status = |Material { iv_matnr ALPHA = OUT } has no batch class (023)|.
-      RETURN.
+    LOOP AT it_values INTO DATA(ls_input).
+      APPEND INITIAL LINE TO rs_result-current_values ASSIGNING FIELD-SYMBOL(<lfs_value>).
+      <lfs_value>-charact = ls_input-charact.
+      <lfs_value>-value   = current_value_text( is_values  = ls_prepared-current
+                                                iv_charact = ls_input-charact ).
+    ENDLOOP.
+
+    rs_result-ok     = abap_true.
+    rs_result-status = 'Ready for update'.
+  ENDMETHOD.
+
+  METHOD prepare_update.
+    DATA lt_return TYPE bapiret2_t.
+
+    rs_prepared-class = batch_class( iv_matnr ).
+    IF rs_prepared-class IS INITIAL.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = |Material { iv_matnr ALPHA = OUT } has no batch class (023)|.
     ENDIF.
 
     DATA(lt_input) = split_values( it_values ).
     DELETE lt_input WHERE value IS INITIAL.
     IF lt_input IS INITIAL.
-      rs_result-status = 'No value to update'.
-      RETURN.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = 'No value to update'.
     ENDIF.
 
-    lv_key    = iv_matnr.
-    lv_key+40 = iv_charg.
+    rs_prepared-object_key    = iv_matnr.
+    rs_prepared-object_key+40 = iv_charg.
 
     " ค่าปัจจุบันของ batch
     CALL FUNCTION 'BAPI_OBJCL_GETDETAIL'
       EXPORTING
         objecttable     = 'MCH1'
-        classnum        = lv_class
+        classnum        = rs_prepared-class
         classtype       = c_klart
-        objectkey_long  = lv_key
+        objectkey_long  = rs_prepared-object_key
       TABLES
-        allocvaluesnum  = ls_values-num
-        allocvalueschar = ls_values-char
-        allocvaluescurr = ls_values-curr
+        allocvaluesnum  = rs_prepared-current-num
+        allocvalueschar = rs_prepared-current-char
+        allocvaluescurr = rs_prepared-current-curr
         return          = lt_return.
 
+    IF iv_upload = abap_true.
+      LOOP AT lt_return INTO DATA(ls_return) WHERE type = 'E' OR type = 'A' OR type = 'X'.
+        RAISE EXCEPTION TYPE lcx_error
+          EXPORTING iv_text = |Cannot read batch classification: { ls_return-message }|.
+      ENDLOOP.
+    ENDIF.
+
     " ใส่ค่าใหม่
-    DATA(lt_chars) = class_chars( lv_class ).
+    DATA(lt_chars) = class_chars( rs_prepared-class ).
+    rs_prepared-proposed = rs_prepared-current.
 
     LOOP AT lt_input INTO DATA(ls_input).
       READ TABLE lt_chars INTO DATA(ls_char) WITH TABLE KEY atnam = ls_input-charact.
       IF sy-subrc <> 0.
-        rs_result-status = |{ ls_input-charact } is not in class { lv_class }|.
-        RETURN.
+        RAISE EXCEPTION TYPE lcx_error
+          EXPORTING iv_text = |{ ls_input-charact } is not in class { rs_prepared-class }|.
       ENDIF.
 
-      TRY.
-          apply_value( EXPORTING is_char   = ls_char
-                                 iv_value  = ls_input-value
-                       CHANGING  cs_values = ls_values ).
-        CATCH lcx_error INTO DATA(lx_error).
-          rs_result-status = lx_error->get_text( ).
-          RETURN.
-      ENDTRY.
+      apply_value(
+        EXPORTING
+          is_char   = ls_char
+          iv_value  = ls_input-value
+          iv_upload = iv_upload
+        CHANGING
+          cs_values = rs_prepared-proposed ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD current_value_text.
+    DATA lt_values TYPE string_table.
+
+    LOOP AT is_values-char INTO DATA(ls_char) WHERE charact = iv_charact.
+      DATA(lv_char) = COND string( WHEN ls_char-value_neutral_long IS NOT INITIAL
+                                   THEN ls_char-value_neutral_long
+                                   WHEN ls_char-value_char_long IS NOT INITIAL
+                                   THEN ls_char-value_char_long
+                                   ELSE ls_char-value_char ).
+      APPEND lv_char TO lt_values.
     ENDLOOP.
 
-    " บันทึก
-    CLEAR lt_return.
+    LOOP AT is_values-num INTO DATA(ls_num) WHERE charact = iv_charact.
+      DATA(lv_number) = numeric_value_text( iv_from     = ls_num-value_from
+                                            iv_to       = ls_num-value_to
+                                            iv_relation = ls_num-value_relation ).
+      APPEND lv_number TO lt_values.
+    ENDLOOP.
 
+    LOOP AT is_values-curr INTO DATA(ls_curr) WHERE charact = iv_charact.
+      DATA(lv_amount) = numeric_value_text( iv_from     = ls_curr-value_from
+                                            iv_to       = ls_curr-value_to
+                                            iv_relation = ls_curr-value_relation ).
+      APPEND lv_amount TO lt_values.
+    ENDLOOP.
+
+    rv_text = concat_lines_of( table = lt_values sep = `; ` ).
+  ENDMETHOD.
+
+  METHOD numeric_value_text.
+    DATA(lv_from) = |{ CONV decfloat16( iv_from ) NUMBER = RAW }|.
+    DATA(lv_to)   = |{ CONV decfloat16( iv_to ) NUMBER = RAW }|.
+
+    " ATCOD ระบุว่ารวมค่าขอบของช่วงหรือไม่
+    rv_text = SWITCH #( iv_relation
+      WHEN '2' THEN |[{ lv_from }, { lv_to })|
+      WHEN '3' THEN |[{ lv_from }, { lv_to }]|
+      WHEN '4' THEN |({ lv_from }, { lv_to })|
+      WHEN '5' THEN |({ lv_from }, { lv_to }]|
+      WHEN '6' THEN |< { lv_from }|
+      WHEN '7' THEN |<= { lv_from }|
+      WHEN '8' THEN |> { lv_from }|
+      WHEN '9' THEN |>= { lv_from }|
+      ELSE lv_from ).
+  ENDMETHOD.
+
+  METHOD update.
+    DATA lt_return TYPE bapiret2_t.
+
+    TRY.
+        DATA(ls_prepared) = prepare_update( iv_matnr  = iv_matnr
+                                            iv_charg  = iv_charg
+                                            it_values = it_values
+                                            iv_upload = iv_upload ).
+      CATCH lcx_error INTO DATA(lx_error).
+        rs_result-status = lx_error->get_text( ).
+        RETURN.
+    ENDTRY.
+
+    " บันทึก
     CALL FUNCTION 'BAPI_OBJCL_CHANGE'
       EXPORTING
         objecttable        = 'MCH1'
-        classnum           = lv_class
+        classnum           = ls_prepared-class
         classtype          = c_klart
-        objectkey_long     = lv_key
+        objectkey_long     = ls_prepared-object_key
       TABLES
-        allocvaluesnumnew  = ls_values-num
-        allocvaluescharnew = ls_values-char
-        allocvaluescurrnew = ls_values-curr
+        allocvaluesnumnew  = ls_prepared-proposed-num
+        allocvaluescharnew = ls_prepared-proposed-char
+        allocvaluescurrnew = ls_prepared-proposed-curr
         return             = lt_return.
 
-    LOOP AT lt_return INTO DATA(ls_return) WHERE type = 'E'
-                                              OR type = 'A'.
+    LOOP AT lt_return INTO DATA(ls_return) WHERE type = 'E' OR type = 'A' OR type = 'X'.
+      IF ls_return-type = 'X' AND iv_upload = abap_false.
+        CONTINUE.
+      ENDIF.
+
       rs_result-status = ls_return-message.
       CALL FUNCTION 'BAPI_TRANSACTION_ROLLBACK'.
       RETURN.
@@ -270,7 +358,14 @@ CLASS lcl_batch_char IMPLEMENTATION.
 
     CALL FUNCTION 'BAPI_TRANSACTION_COMMIT'
       EXPORTING
-        wait = abap_true.
+        wait   = abap_true
+      IMPORTING
+        return = DATA(ls_commit).
+
+    IF iv_upload = abap_true AND ls_commit-type CA 'EAX' AND ls_commit-type IS NOT INITIAL.
+      rs_result-status = |Commit failed: { ls_commit-message }|.
+      RETURN.
+    ENDIF.
 
     rs_result = VALUE #( ok     = abap_true
                          status = 'Update batch classification completed' ).
@@ -310,25 +405,35 @@ CLASS lcl_batch_char IMPLEMENTATION.
         DATA(lv_amount) = to_number( is_char  = is_char
                                      iv_value = iv_value ).
 
-        READ TABLE cs_values-curr ASSIGNING FIELD-SYMBOL(<ls_curr>)
+        READ TABLE cs_values-curr ASSIGNING FIELD-SYMBOL(<lfs_curr>)
           WITH KEY charact = is_char-atnam.
         IF sy-subrc <> 0 OR is_char-atein IS INITIAL.
-          APPEND VALUE #( charact = is_char-atnam ) TO cs_values-curr ASSIGNING <ls_curr>.
+          APPEND INITIAL LINE TO cs_values-curr ASSIGNING <lfs_curr>.
+          <lfs_curr>-charact = is_char-atnam.
         ENDIF.
 
-        <ls_curr>-value_from = lv_amount.
+        IF iv_upload = abap_true AND <lfs_curr>-value_relation IS INITIAL.
+          <lfs_curr>-value_relation = c_relation_equal.
+        ENDIF.
+
+        <lfs_curr>-value_from = lv_amount.
 
       WHEN OTHERS.
         DATA(lv_number) = to_number( is_char  = is_char
                                      iv_value = iv_value ).
 
-        READ TABLE cs_values-num ASSIGNING FIELD-SYMBOL(<ls_num>)
+        READ TABLE cs_values-num ASSIGNING FIELD-SYMBOL(<lfs_num>)
           WITH KEY charact = is_char-atnam.
         IF sy-subrc <> 0 OR is_char-atein IS INITIAL.
-          APPEND VALUE #( charact = is_char-atnam ) TO cs_values-num ASSIGNING <ls_num>.
+          APPEND INITIAL LINE TO cs_values-num ASSIGNING <lfs_num>.
+          <lfs_num>-charact = is_char-atnam.
         ENDIF.
 
-        <ls_num>-value_from = lv_number.
+        IF iv_upload = abap_true AND <lfs_num>-value_relation IS INITIAL.
+          <lfs_num>-value_relation = c_relation_equal.
+        ENDIF.
+
+        <lfs_num>-value_from = lv_number.
     ENDCASE.
   ENDMETHOD.
 
@@ -556,8 +661,97 @@ CLASS lcl_app IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    IF r_xls = abap_true.
+      preview_batches( ).
+      sscrfields-functxt_01 = TEXT-b05.
+      CALL SELECTION-SCREEN 0100.
+      CLEAR sscrfields-functxt_01.
+
+      IF mv_update_requested = abap_true.
+        update_batches( iv_upload = abap_true ).
+        show_result( ).
+      ENDIF.
+
+      RETURN.
+    ENDIF.
+
     update_batches( ).
     show_result( ).
+  ENDMETHOD.
+
+  METHOD preview_pbo.
+    DATA lt_exclude TYPE STANDARD TABLE OF sy-ucomm WITH EMPTY KEY.
+
+    IF mo_preview_dock IS NOT BOUND.
+      TRY.
+          display_preview( ).
+        CATCH cx_salv_msg cx_salv_not_found lcx_error INTO DATA(lx_error).
+          CLEAR mo_preview_alv.
+          MESSAGE lx_error TYPE 'S' DISPLAY LIKE 'E'.
+      ENDTRY.
+    ENDIF.
+
+    lt_exclude = VALUE #( ( 'ONLI' ) ( 'WB_EXEC' ) ( 'SJOB' ) ( 'PRIN' ) ( 'SPOS' ) ( 'GET' ) ).
+
+    IF mv_has_ready_rows = abap_false OR mo_preview_alv IS NOT BOUND.
+      APPEND 'FC01' TO lt_exclude.
+    ENDIF.
+
+    CALL FUNCTION 'RS_SET_SELSCREEN_STATUS'
+      EXPORTING
+        p_status  = sy-pfkey
+      TABLES
+        p_exclude = lt_exclude.
+  ENDMETHOD.
+
+  METHOD display_preview.
+    FIELD-SYMBOLS <lt_output> TYPE STANDARD TABLE.
+
+    CREATE OBJECT mo_preview_dock
+      EXPORTING
+        repid    = sy-repid
+        dynnr    = sy-dynnr
+        side     = cl_gui_docking_container=>dock_at_bottom
+        ratio    = 85
+        lifetime = cl_gui_control=>lifetime_dynpro
+      EXCEPTIONS
+        OTHERS   = 1.
+
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = 'Cannot open the Excel preview'.
+    ENDIF.
+
+    mr_preview_output = build_output_table( iv_preview = abap_true ).
+    ASSIGN mr_preview_output->* TO <lt_output>.
+
+    cl_salv_table=>factory(
+      EXPORTING
+        r_container  = mo_preview_dock
+      IMPORTING
+        r_salv_table = mo_preview_alv
+      CHANGING
+        t_table      = <lt_output> ).
+
+    mo_preview_alv->get_functions( )->set_all( ).
+    mo_preview_alv->get_display_settings( )->set_striped_pattern( abap_true ).
+    set_column_texts( io_alv     = mo_preview_alv
+                      iv_preview = abap_true ).
+    mo_preview_alv->display( ).
+
+    cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = 'Cannot display the Excel preview'.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD preview_pai.
+    IF sscrfields-ucomm = 'FC01' AND mv_has_ready_rows = abap_true AND mo_preview_alv IS BOUND.
+      mv_update_requested = abap_true.
+      CLEAR sscrfields-ucomm.
+      LEAVE TO SCREEN 0.
+    ENDIF.
   ENDMETHOD.
 
   METHOD to_matnr.
@@ -674,11 +868,36 @@ CLASS lcl_app IMPLEMENTATION.
     rv_ok = abap_true.
   ENDMETHOD.
 
+  METHOD preview_batches.
+    DATA(lo_classif) = NEW lcl_batch_char( ).
+
+    LOOP AT mt_rows ASSIGNING FIELD-SYMBOL(<lfs_row>).
+      DATA(ls_result) = lo_classif->preview( iv_matnr  = <lfs_row>-matnr
+                                             iv_charg  = <lfs_row>-charg
+                                             it_values = <lfs_row>-values ).
+
+      <lfs_row>-preview_ready  = ls_result-ok.
+      <lfs_row>-current_values = ls_result-current_values.
+      <lfs_row>-icon           = COND #( WHEN ls_result-ok = abap_true
+                                           THEN icon_yellow_light
+                                           ELSE icon_red_light ).
+      <lfs_row>-status         = ls_result-status.
+
+      IF ls_result-ok = abap_true.
+        mv_has_ready_rows = abap_true.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD update_batches.
     DATA(lo_classif) = NEW lcl_batch_char( ).
     DATA(lv_total)   = lines( mt_rows ).
 
     LOOP AT mt_rows ASSIGNING FIELD-SYMBOL(<ls_row>).
+      IF iv_upload = abap_true AND <ls_row>-preview_ready = abap_false.
+        CONTINUE.
+      ENDIF.
+
       cl_progress_indicator=>progress_indicate(
         i_text      = |Batch { <ls_row>-charg }|
         i_processed = sy-tabix
@@ -686,7 +905,8 @@ CLASS lcl_app IMPLEMENTATION.
 
       DATA(ls_result) = lo_classif->update( iv_matnr  = <ls_row>-matnr
                                             iv_charg  = <ls_row>-charg
-                                            it_values = <ls_row>-values ).
+                                            it_values = <ls_row>-values
+                                            iv_upload = iv_upload ).
 
       <ls_row>-icon   = COND #( WHEN ls_result-ok = abap_true
                                 THEN icon_green_light
@@ -729,12 +949,21 @@ CLASS lcl_app IMPLEMENTATION.
       ( name = 'CHARG' type = CAST #( cl_abap_typedescr=>describe_by_name( 'CHARG_D' ) ) ) ).
 
     DO lines( mt_chars ) TIMES.
-      APPEND VALUE #( name = column_name( sy-index )
-                      type = lo_string ) TO lt_comp.
+      DATA(lv_index) = sy-index.
+      IF iv_preview = abap_true.
+        APPEND INITIAL LINE TO lt_comp ASSIGNING FIELD-SYMBOL(<lfs_current_column>).
+        <lfs_current_column>-name = column_name( iv_index = lv_index iv_prefix = 'O' ).
+        <lfs_current_column>-type = lo_string.
+      ENDIF.
+
+      APPEND INITIAL LINE TO lt_comp ASSIGNING FIELD-SYMBOL(<lfs_input_column>).
+      <lfs_input_column>-name = column_name( lv_index ).
+      <lfs_input_column>-type = lo_string.
     ENDDO.
 
-    APPEND VALUE #( name = 'STATUS'
-                    type = lo_string ) TO lt_comp.
+    APPEND INITIAL LINE TO lt_comp ASSIGNING FIELD-SYMBOL(<lfs_status_column>).
+    <lfs_status_column>-name = 'STATUS'.
+    <lfs_status_column>-type = lo_string.
 
     DATA(lo_table) = cl_abap_tabledescr=>create( cl_abap_structdescr=>get( lt_comp ) ).
     CREATE DATA rr_table TYPE HANDLE lo_table.
@@ -745,9 +974,16 @@ CLASS lcl_app IMPLEMENTATION.
       MOVE-CORRESPONDING ls_row TO <ls_output>.
 
       LOOP AT mt_chars INTO DATA(lv_char).
-        DATA(lv_column) = column_name( sy-tabix ).
+        lv_index = sy-tabix.
+        DATA(lv_column) = column_name( lv_index ).
         ASSIGN COMPONENT lv_column OF STRUCTURE <ls_output> TO FIELD-SYMBOL(<lv_value>).
         <lv_value> = VALUE string( ls_row-values[ charact = lv_char ]-value OPTIONAL ).
+
+        IF iv_preview = abap_true.
+          lv_column = column_name( iv_index = lv_index iv_prefix = 'O' ).
+          ASSIGN COMPONENT lv_column OF STRUCTURE <ls_output> TO <lv_value>.
+          <lv_value> = VALUE string( ls_row-current_values[ charact = lv_char ]-value OPTIONAL ).
+        ENDIF.
       ENDLOOP.
     ENDLOOP.
   ENDMETHOD.
@@ -767,11 +1003,20 @@ CLASS lcl_app IMPLEMENTATION.
     DATA(lt_text) = NEW lcl_batch_char( )->descriptions( mt_chars ).
 
     LOOP AT mt_chars INTO DATA(lv_char).
-      DATA(lv_column) = column_name( sy-tabix ).
-      DATA(lv_text)   = VALUE atbez( lt_text[ atnam = lv_char ]-atbez DEFAULT lv_char ).
+      DATA(lv_index) = sy-tabix.
+      DATA(lv_text)  = VALUE atbez( lt_text[ atnam = lv_char ]-atbez DEFAULT lv_char ).
+      DATA(lv_input_text) = CONV string( lv_text ).
 
+      IF iv_preview = abap_true.
+        DATA(lv_current_column) = column_name( iv_index = lv_index iv_prefix = 'O' ).
+        set_column_text( io_column = lo_columns->get_column( lv_current_column )
+                         iv_text   = |Current { lv_text }| ).
+        lv_input_text = |Excel { lv_text }|.
+      ENDIF.
+
+      DATA(lv_column) = column_name( lv_index ).
       set_column_text( io_column = lo_columns->get_column( lv_column )
-                       iv_text   = lv_text ).
+                       iv_text   = lv_input_text ).
     ENDLOOP.
   ENDMETHOD.
 
@@ -782,7 +1027,7 @@ CLASS lcl_app IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD column_name.
-    rv_name = |C{ iv_index WIDTH = 3 ALIGN = RIGHT PAD = '0' }|.
+    rv_name = |{ iv_prefix }{ iv_index WIDTH = 3 ALIGN = RIGHT PAD = '0' }|.
   ENDMETHOD.
 
   METHOD alpha_in.

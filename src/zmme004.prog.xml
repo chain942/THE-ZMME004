@@ -30,6 +30,18 @@
     </item>
     <item>
      <ID>I</ID>
+     <KEY>B04</KEY>
+     <ENTRY>Excel Upload Preview</ENTRY>
+     <LENGTH>30</LENGTH>
+    </item>
+    <item>
+     <ID>I</ID>
+     <KEY>B05</KEY>
+     <ENTRY>Update</ENTRY>
+     <LENGTH>20</LENGTH>
+    </item>
+    <item>
+     <ID>I</ID>
      <KEY>C01</KEY>
      <ENTRY>Characteristic</ENTRY>
      <LENGTH>31</LENGTH>
@@ -56,6 +68,18 @@
      <ID>I</ID>
      <KEY>N02</KEY>
      <ENTRY>BLANK clears a value. Separate multiple values with ;</ENTRY>
+     <LENGTH>79</LENGTH>
+    </item>
+    <item>
+     <ID>I</ID>
+     <KEY>N03</KEY>
+     <ENTRY>Update saves all rows marked Ready for update. Back exits the preview.</ENTRY>
+     <LENGTH>79</LENGTH>
+    </item>
+    <item>
+     <ID>I</ID>
+     <KEY>N04</KEY>
+     <ENTRY>Empty Excel cells keep the current value. BLANK clears it. Zero is a value.</ENTRY>
      <LENGTH>79</LENGTH>
     </item>
     <item>

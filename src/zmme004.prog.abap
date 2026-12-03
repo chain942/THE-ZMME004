@@ -28,6 +28,8 @@ INCLUDE :
   zmme004_d01 ,"Local Class Definition
   zmme004_p01 ."Local Class Implementation
 
+DATA go_app TYPE REF TO lcl_app.
+
 *======================================================================*
 *----------------------INITIALIZATION ---------------------------------*
 *======================================================================*
@@ -38,13 +40,27 @@ INITIALIZATION .
 *----------------------AT SELECTION-SCREEN OUTPUT----------------------*
 *======================================================================*
 AT SELECTION-SCREEN OUTPUT .
-  lcl_screen=>pbo( ).
+  CASE sy-dynnr.
+    WHEN '1000'.
+      lcl_screen=>pbo( ).
+    WHEN '0100'.
+      IF go_app IS BOUND.
+        go_app->preview_pbo( ).
+      ENDIF.
+  ENDCASE.
 
 *======================================================================*
 *----------------------AT SELECTION-SCREEN ----------------------------*
 *======================================================================*
 AT SELECTION-SCREEN .
-  lcl_screen=>pai( ).
+  CASE sy-dynnr.
+    WHEN '1000'.
+      lcl_screen=>pai( ).
+    WHEN '0100'.
+      IF go_app IS BOUND.
+        go_app->preview_pai( ).
+      ENDIF.
+  ENDCASE.
 
 AT SELECTION-SCREEN ON VALUE-REQUEST FOR p_file.
   lcl_screen=>f4_file( ).
@@ -68,4 +84,6 @@ AT SELECTION-SCREEN ON VALUE-REQUEST FOR p_atn5.
 *----------------------START-OF-SELECTION------------------------------*
 *======================================================================*
 START-OF-SELECTION .
-  NEW lcl_app( )->run( ).
+  go_app = NEW lcl_app( ).
+  go_app->run( ).
+  CLEAR go_app.
