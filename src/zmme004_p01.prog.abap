@@ -321,7 +321,8 @@ CLASS lcl_batch_char IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD update.
-    DATA lt_return TYPE bapiret2_t.
+    DATA: lt_return TYPE bapiret2_t,
+          ls_commit TYPE bapiret2.
 
     TRY.
         DATA(ls_prepared) = prepare_update( iv_matnr  = iv_matnr
@@ -360,7 +361,7 @@ CLASS lcl_batch_char IMPLEMENTATION.
       EXPORTING
         wait   = abap_true
       IMPORTING
-        return = DATA(ls_commit).
+        return = ls_commit.
 
     IF iv_upload = abap_true AND ls_commit-type CA 'EAX' AND ls_commit-type IS NOT INITIAL.
       rs_result-status = |Commit failed: { ls_commit-message }|.
