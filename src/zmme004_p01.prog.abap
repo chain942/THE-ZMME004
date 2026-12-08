@@ -25,9 +25,11 @@ CLASS lcl_workbook IMPLEMENTATION.
           lv_fullpath TYPE string,
           lv_action   TYPE i.
 
+    DATA(lv_title) = CONV string( TEXT-t01 ).
+
     cl_gui_frontend_services=>file_save_dialog(
       EXPORTING
-        window_title        = TEXT-t01
+        window_title        = lv_title
         default_extension   = 'xlsx'
         default_file_name   = c_template_file
         file_filter         = 'Excel Workbook (*.xlsx)|*.xlsx|'
