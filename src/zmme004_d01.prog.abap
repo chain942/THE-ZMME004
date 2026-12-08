@@ -73,11 +73,12 @@ CLASS lcl_batch_char DEFINITION FINAL.
       RETURNING VALUE(rs_result) TYPE ty_result.
 
   PRIVATE SECTION.
-    CONSTANTS: c_klart          TYPE klah-klart VALUE '023',
-               c_blank          TYPE string     VALUE 'BLANK',
-               c_separator      TYPE c          VALUE ';',
-               c_text_lang      TYPE spras      VALUE 'E',
-               c_relation_equal TYPE atcod      VALUE '1'.
+    CONSTANTS: c_klart             TYPE klah-klart VALUE '023',
+               c_blank             TYPE string     VALUE 'BLANK',
+               c_separator         TYPE c          VALUE ';',
+               c_text_lang         TYPE spras      VALUE 'E',
+               c_relation_equal    TYPE atcod      VALUE '1',
+               c_numeric_precision TYPE i          VALUE 15.
 
     TYPES: BEGIN OF ty_char_def,
              atnam TYPE atnam,
@@ -128,12 +129,18 @@ CLASS lcl_batch_char DEFINITION FINAL.
     METHODS current_value_text
       IMPORTING is_values      TYPE ty_values
                 iv_charact      TYPE atnam
+                iv_type         TYPE atfor
       RETURNING VALUE(rv_text) TYPE string.
 
     METHODS numeric_value_text
       IMPORTING iv_from        TYPE f
                 iv_to          TYPE f
                 iv_relation    TYPE atcod
+                iv_plain       TYPE abap_bool DEFAULT abap_false
+      RETURNING VALUE(rv_text) TYPE string.
+
+    METHODS excel_number_text
+      IMPORTING iv_value       TYPE string
       RETURNING VALUE(rv_text) TYPE string.
 
     METHODS split_values

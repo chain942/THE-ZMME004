@@ -203,11 +203,21 @@ CLASS lcl_batch_char IMPLEMENTATION.
         RETURN.
     ENDTRY.
 
+    DATA(lt_chars) = class_chars( ls_prepared-class ).
+
     LOOP AT it_values INTO DATA(ls_input).
-      APPEND INITIAL LINE TO rs_result-current_values ASSIGNING FIELD-SYMBOL(<lfs_value>).
+      DATA(lv_type) = VALUE atfor( lt_chars[ atnam = ls_input-charact ]-atfor OPTIONAL ).
+
+      APPEND INITIAL LINE TO rs_result-preview_values ASSIGNING FIELD-SYMBOL(<lfs_value>).
       <lfs_value>-charact = ls_input-charact.
-      <lfs_value>-value   = current_value_text( is_values  = ls_prepared-current
-                                                iv_charact = ls_input-charact ).
+      <lfs_value>-current = current_value_text( is_values  = ls_prepared-current
+                                                 iv_charact = ls_input-charact
+                                                 iv_type    = lv_type ).
+      <lfs_value>-excel   = ls_input-value.
+
+      IF lv_type = 'NUM' AND ls_input-value IS NOT INITIAL.
+        <lfs_value>-excel = excel_number_text( ls_input-value ).
+      ENDIF.
     ENDLOOP.
 
     rs_result-ok     = abap_true.
@@ -289,7 +299,8 @@ CLASS lcl_batch_char IMPLEMENTATION.
     LOOP AT is_values-num INTO DATA(ls_num) WHERE charact = iv_charact.
       DATA(lv_number) = numeric_value_text( iv_from     = ls_num-value_from
                                             iv_to       = ls_num-value_to
-                                            iv_relation = ls_num-value_relation ).
+                                            iv_relation = ls_num-value_relation
+                                            iv_plain    = xsdbool( iv_type = 'NUM' ) ).
       APPEND lv_number TO lt_values.
     ENDLOOP.
 
@@ -307,6 +318,15 @@ CLASS lcl_batch_char IMPLEMENTATION.
     DATA(lv_from) = |{ CONV decfloat16( iv_from ) NUMBER = RAW }|.
     DATA(lv_to)   = |{ CONV decfloat16( iv_to ) NUMBER = RAW }|.
 
+    IF iv_plain = abap_true.
+      DATA(lv_from_display) = round( val  = CONV decfloat34( iv_from )
+                                     prec = c_numeric_precision ).
+      DATA(lv_to_display) = round( val  = CONV decfloat34( iv_to )
+                                   prec = c_numeric_precision ).
+      lv_from = |{ lv_from_display STYLE = SIMPLE }|.
+      lv_to   = |{ lv_to_display STYLE = SIMPLE }|.
+    ENDIF.
+
     " ATCOD ระบุว่ารวมค่าขอบของช่วงหรือไม่
     rv_text = SWITCH #( iv_relation
       WHEN '2' THEN |[{ lv_from }, { lv_to })|
@@ -318,6 +338,32 @@ CLASS lcl_batch_char IMPLEMENTATION.
       WHEN '8' THEN |> { lv_from }|
       WHEN '9' THEN |>= { lv_from }|
       ELSE lv_from ).
+  ENDMETHOD.
+
+  METHOD excel_number_text.
+    SPLIT iv_value AT c_separator INTO TABLE DATA(lt_parts).
+
+    LOOP AT lt_parts ASSIGNING FIELD-SYMBOL(<lv_part>).
+      IF <lv_part> IS INITIAL OR to_upper( condense( <lv_part> ) ) = c_blank.
+        CONTINUE.
+      ENDIF.
+
+      TRY.
+          DATA(lv_number) = CONV decfloat34( <lv_part> ).
+          DATA(lv_rounded) = round( val = lv_number prec = c_numeric_precision ).
+
+          " ลดทศนิยมเฉพาะเมื่อยังได้ค่า FLTP เดิม
+          IF CONV f( lv_number ) = CONV f( lv_rounded ).
+            lv_number = lv_rounded.
+          ENDIF.
+
+          <lv_part> = |{ lv_number STYLE = SIMPLE }|.
+        CATCH cx_sy_conversion_error cx_sy_arithmetic_error.
+          CONTINUE.
+      ENDTRY.
+    ENDLOOP.
+
+    rv_text = concat_lines_of( table = lt_parts sep = c_separator ).
   ENDMETHOD.
 
   METHOD update.
@@ -878,7 +924,7 @@ CLASS lcl_app IMPLEMENTATION.
                                              it_values = <lfs_row>-values ).
 
       <lfs_row>-preview_ready  = ls_result-ok.
-      <lfs_row>-current_values = ls_result-current_values.
+      <lfs_row>-preview_values = ls_result-preview_values.
       <lfs_row>-icon           = COND #( WHEN ls_result-ok = abap_true
                                            THEN icon_yellow_light
                                            ELSE icon_red_light ).
@@ -980,10 +1026,14 @@ CLASS lcl_app IMPLEMENTATION.
         ASSIGN COMPONENT lv_column OF STRUCTURE <ls_output> TO FIELD-SYMBOL(<lv_value>).
         <lv_value> = VALUE string( ls_row-values[ charact = lv_char ]-value OPTIONAL ).
 
-        IF iv_preview = abap_true.
+        IF iv_preview = abap_true AND ls_row-preview_ready = abap_true.
+          DATA(ls_preview) = VALUE ty_preview_value(
+            ls_row-preview_values[ charact = lv_char ] OPTIONAL ).
+          <lv_value> = ls_preview-excel.
+
           lv_column = column_name( iv_index = lv_index iv_prefix = 'O' ).
           ASSIGN COMPONENT lv_column OF STRUCTURE <ls_output> TO <lv_value>.
-          <lv_value> = VALUE string( ls_row-current_values[ charact = lv_char ]-value OPTIONAL ).
+          <lv_value> = ls_preview-current.
         ENDIF.
       ENDLOOP.
     ENDLOOP.
