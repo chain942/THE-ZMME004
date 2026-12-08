@@ -1347,8 +1347,8 @@ CLASS lcl_app IMPLEMENTATION.
   METHOD show_result.
     FIELD-SYMBOLS <lt_output> TYPE STANDARD TABLE.
 
-    DATA(lr_output) = build_output_table( ).
-    ASSIGN lr_output->* TO <lt_output>.
+    mr_result_output = build_output_table( ).
+    ASSIGN mr_result_output->* TO <lt_output>.
 
     TRY.
         cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_alv)
@@ -1358,10 +1358,41 @@ CLASS lcl_app IMPLEMENTATION.
         lo_alv->get_display_settings( )->set_striped_pattern( abap_true ).
         set_column_texts( lo_alv ).
 
+        DATA(lo_batch) = CAST cl_salv_column_table( lo_alv->get_columns( )->get_column( 'CHARG' ) ).
+        lo_batch->set_cell_type( if_salv_c_cell_type=>hotspot ).
+
+        DATA(lo_events) = lo_alv->get_event( ).
+        SET HANDLER open_batch_display FOR lo_events.
         lo_alv->display( ).
 
       CATCH cx_salv_msg cx_salv_not_found INTO DATA(lx_salv).
         MESSAGE lx_salv TYPE 'S' DISPLAY LIKE 'E'.
+    ENDTRY.
+
+    CLEAR mr_result_output.
+  ENDMETHOD.
+
+  METHOD open_batch_display.
+    DATA ls_batch TYPE ty_batch_row.
+    FIELD-SYMBOLS <lt_output> TYPE STANDARD TABLE.
+
+    CHECK column = 'CHARG' AND row > 0 AND mr_result_output IS BOUND.
+
+    ASSIGN mr_result_output->* TO <lt_output>.
+    READ TABLE <lt_output> INDEX row ASSIGNING FIELD-SYMBOL(<lfs_output>).
+    CHECK sy-subrc = 0.
+
+    MOVE-CORRESPONDING <lfs_output> TO ls_batch.
+    CHECK ls_batch-matnr IS NOT INITIAL AND ls_batch-charg IS NOT INITIAL.
+
+    SET PARAMETER ID 'MAT' FIELD ls_batch-matnr.
+    SET PARAMETER ID 'WRK' FIELD ls_batch-werks.
+    SET PARAMETER ID 'CHA' FIELD ls_batch-charg.
+
+    TRY.
+        CALL TRANSACTION 'MSC3N' WITH AUTHORITY-CHECK AND SKIP FIRST SCREEN.
+      CATCH cx_sy_authorization_error INTO DATA(lx_authorization).
+        MESSAGE lx_authorization TYPE 'S' DISPLAY LIKE 'E'.
     ENDTRY.
   ENDMETHOD.
 

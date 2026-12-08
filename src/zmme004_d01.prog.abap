@@ -254,7 +254,8 @@ CLASS lcl_app DEFINITION FINAL.
           mv_has_ready_rows    TYPE abap_bool,
           mo_preview_dock      TYPE REF TO cl_gui_docking_container,
           mo_preview_alv       TYPE REF TO cl_salv_table,
-          mr_preview_output    TYPE REF TO data.
+          mr_preview_output    TYPE REF TO data,
+          mr_result_output     TYPE REF TO data.
 
     METHODS read_excel
       RAISING lcx_error.
@@ -274,6 +275,9 @@ CLASS lcl_app DEFINITION FINAL.
       IMPORTING iv_upload TYPE abap_bool DEFAULT abap_false.
 
     METHODS show_result.
+
+    METHODS open_batch_display FOR EVENT link_click OF cl_salv_events_table
+      IMPORTING row column.
 
     METHODS build_output_table
       IMPORTING iv_preview      TYPE abap_bool DEFAULT abap_false

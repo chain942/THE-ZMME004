@@ -1,6 +1,6 @@
 # ZMME004 — Update Batch Characteristic
 
-ใช้ T-code `ZMME004` ใน SAP GUI เพื่อบันทึกหรือแก้ **Characteristic ของ Batch ที่มีอยู่แล้ว** เช่น เลขใบรับรอง เลข Heat และค่าผลตรวจ QC โดยแก้ได้หลาย Batch ในครั้งเดียว โปรแกรมแสดงผลราย Batch ใน ALV และตรวจค่าที่บันทึกได้ใน `MSC3N` ที่แท็บ **Classification**
+ใช้ T-code `ZMME004` ใน SAP GUI เพื่อบันทึกหรือแก้ **Characteristic ของ Batch ที่มีอยู่แล้ว** เช่น เลขใบรับรอง เลข Heat และค่าผลตรวจ QC โดยแก้ได้หลาย Batch ในครั้งเดียว คลิกเลข **Batch** ใน ALV ผลบันทึกเพื่อเปิด `MSC3N` แล้วดูค่าที่แท็บ **Classification**
 
 ## เลือกโหมดให้ตรงกับงาน
 
