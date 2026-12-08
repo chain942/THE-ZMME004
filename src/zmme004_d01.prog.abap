@@ -145,10 +145,13 @@ CLASS lcl_batch_char DEFINITION FINAL.
              curr TYPE tt_curr,
            END OF ty_values,
            BEGIN OF ty_prepared,
-             object_key TYPE bapi1003_key-object_long,
-             class      TYPE klasse_d,
-             current    TYPE ty_values,
-             proposed   TYPE ty_values,
+             object_key            TYPE bapi1003_key-object_long,
+             class                 TYPE klasse_d,
+             current               TYPE ty_values,
+             proposed              TYPE ty_values,
+             update_classification TYPE abap_bool,
+             update_vendor_batch   TYPE abap_bool,
+             vendor_batch          TYPE mch1-licha,
            END OF ty_prepared.
 
     DATA: mt_class_cache TYPE HASHED TABLE OF ty_class_cache WITH UNIQUE KEY matnr,

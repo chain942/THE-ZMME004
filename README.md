@@ -34,6 +34,8 @@
 | `0` | อัปเดตเป็นศูนย์ หาก Characteristic รับค่านี้ |
 | ค่าอื่น เช่น `CERT-001` | ส่งค่าไปอัปเดตตามชนิดและกติกาของ Characteristic |
 
+ทั้งสองโหมดบันทึกค่า **โรงงานผลิต** (`Z_BATCH_Z10_FACTORY` ถึง `Z_BATCH_Z80_FACTORY` ตาม Class ที่กำหนด) ที่ฟิลด์ **Vendor Batch** (`MCH1-LICHA`) ซึ่ง Classification ใช้อ้างอิง ใส่ `BLANK` เพื่อล้างค่า และเว้นช่องว่างเพื่อคงค่าเดิม
+
 ตัวอย่างสมมติสำหรับตาราง **Data Test** แบบหัวคอลัมน์ที่ A1 ซึ่งยังอัปโหลดได้ ให้เปลี่ยนชื่อ Characteristic และรหัสในแต่ละแถวเป็นค่าของระบบจริง
 
 | MATNR | PLANT | BATCH | Z_EXAMPLE_CERT | Z_EXAMPLE_RESULT |
@@ -202,5 +204,6 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 - [ ] ทดสอบ Excel Preview ที่มีทั้งแถวพร้อมบันทึกและแถวผิดพลาด แล้วกด Update ตรวจผลใน ALV และ `MSC3N`
 - [ ] ทดสอบเซลล์ว่าง, `BLANK`, `0` ทั้งกรณีตั้งค่าใหม่และแทนค่าเดิม รวมถึง DATE / NUM และ multiple value
 - [ ] ทดสอบ Direct Screen Entry ว่า Execute บันทึกและแสดง ALV ตามเดิม
+- [ ] ทดสอบ Factory Characteristic ใน Direct Screen Entry และ Excel Upload โดยตรวจทั้ง `MCH1-LICHA` และ Classification ครอบคลุมการเปลี่ยนค่า, `BLANK`, เซลล์ว่าง และแถวที่แก้ Factory พร้อม Characteristic อื่น
 - [x] สิทธิ์ตามกลุ่ม characteristic: ไม่ทำ (ดูข้อ 5)
 - [ ] คุยกับ functional เรื่อง material type Z10/Z20/Z50 ว่าต้องจำกัดไหม

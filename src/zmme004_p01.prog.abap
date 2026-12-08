@@ -536,13 +536,23 @@ CLASS lcl_batch_char IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD prepare_update.
-    DATA lt_return TYPE bapiret2_t.
+    DATA: lt_return              TYPE bapiret2_t,
+          lv_vendor_batch_length TYPE i.
 
     rs_prepared-class = batch_class( iv_matnr ).
     IF rs_prepared-class IS INITIAL.
       RAISE EXCEPTION TYPE lcx_error
         EXPORTING iv_text = |Material { iv_matnr ALPHA = OUT } has no batch class (023)|.
     ENDIF.
+
+    DATA(lv_factory) = SWITCH atnam( rs_prepared-class
+      WHEN 'ZBATCH_Z10' THEN 'Z_BATCH_Z10_FACTORY'
+      WHEN 'ZBATCH_Z20' THEN 'Z_BATCH_Z20_FACTORY'
+      WHEN 'ZBATCH_Z30' THEN 'Z_BATCH_Z30_FACTORY'
+      WHEN 'ZBATCH_Z40' THEN 'Z_BATCH_Z40_FACTORY'
+      WHEN 'ZBATCH_Z50' THEN 'Z_BATCH_Z50_FACTORY'
+      WHEN 'ZBATCH_Z60' THEN 'Z_BATCH_Z60_FACTORY'
+      WHEN 'ZBATCH_Z80' THEN 'Z_BATCH_Z80_FACTORY' ).
 
     DATA(lt_input) = split_values( it_values ).
     DELETE lt_input WHERE value IS INITIAL.
@@ -590,6 +600,22 @@ CLASS lcl_batch_char IMPLEMENTATION.
         lv_value = excel_number_text( lv_value ).
       ENDIF.
 
+      IF lv_factory IS NOT INITIAL AND ls_input-charact = lv_factory.
+        rs_prepared-update_vendor_batch = abap_true.
+        CLEAR rs_prepared-vendor_batch.
+
+        IF to_upper( lv_value ) <> c_blank.
+          DESCRIBE FIELD rs_prepared-vendor_batch LENGTH lv_vendor_batch_length IN CHARACTER MODE.
+          IF strlen( lv_value ) > lv_vendor_batch_length.
+            RAISE EXCEPTION TYPE lcx_error
+              EXPORTING iv_text = |{ lv_factory } exceeds { lv_vendor_batch_length } characters for Vendor Batch|.
+          ENDIF.
+          rs_prepared-vendor_batch = lv_value.
+        ENDIF.
+        CONTINUE.
+      ENDIF.
+
+      rs_prepared-update_classification = abap_true.
       apply_value(
         EXPORTING
           is_char   = ls_char
@@ -685,7 +711,8 @@ CLASS lcl_batch_char IMPLEMENTATION.
   METHOD update.
     DATA: lt_return        TYPE bapiret2_t,
           ls_commit        TYPE bapiret2,
-          lv_update_failed TYPE abap_bool.
+          lv_update_failed TYPE abap_bool,
+          lv_transaction   TYPE arfctid.
 
     TRY.
         DATA(ls_prepared) = prepare_update( iv_matnr  = iv_matnr
@@ -697,21 +724,34 @@ CLASS lcl_batch_char IMPLEMENTATION.
         RETURN.
     ENDTRY.
 
+    IF ls_prepared-update_vendor_batch = abap_true.
+      " คุม commit ของ Batch Master และ Classification ร่วมกัน
+      CALL FUNCTION 'TRANSACTION_BEGIN'
+        IMPORTING
+          transaction_id = lv_transaction.
+      IF lv_transaction IS INITIAL.
+        rs_result-status = 'Cannot start the Vendor Batch update transaction'.
+        RETURN.
+      ENDIF.
+    ENDIF.
+
     " บันทึก
-    CALL FUNCTION 'BAPI_OBJCL_CHANGE'
-      EXPORTING
-        objecttable        = 'MCH1'
-        classnum           = ls_prepared-class
-        classtype          = c_klart
-        objectkey_long     = ls_prepared-object_key
-      TABLES
-        allocvaluesnumnew  = ls_prepared-proposed-num
-        allocvaluescharnew = ls_prepared-proposed-char
-        allocvaluescurrnew = ls_prepared-proposed-curr
-        return             = lt_return.
+    IF ls_prepared-update_classification = abap_true.
+      CALL FUNCTION 'BAPI_OBJCL_CHANGE'
+        EXPORTING
+          objecttable        = 'MCH1'
+          classnum           = ls_prepared-class
+          classtype          = c_klart
+          objectkey_long     = ls_prepared-object_key
+        TABLES
+          allocvaluesnumnew  = ls_prepared-proposed-num
+          allocvaluescharnew = ls_prepared-proposed-char
+          allocvaluescurrnew = ls_prepared-proposed-curr
+          return             = lt_return.
+    ENDIF.
 
     LOOP AT lt_return INTO DATA(ls_return) WHERE type = 'E' OR type = 'A' OR type = 'X'.
-      IF ls_return-type = 'X' AND iv_upload = abap_false.
+      IF ls_return-type = 'X' AND iv_upload = abap_false AND ls_prepared-update_vendor_batch = abap_false.
         CONTINUE.
       ENDIF.
 
@@ -734,8 +774,37 @@ CLASS lcl_batch_char IMPLEMENTATION.
       IF iv_upload = abap_true AND rs_result-status IS INITIAL.
         rs_result-status = 'Batch classification update failed'.
       ENDIF.
-      CALL FUNCTION 'BAPI_TRANSACTION_ROLLBACK'.
+      IF ls_prepared-update_vendor_batch = abap_true.
+        CALL FUNCTION 'TRANSACTION_ABORT'
+          EXPORTING
+            transaction_id = lv_transaction.
+      ELSE.
+        CALL FUNCTION 'BAPI_TRANSACTION_ROLLBACK'.
+      ENDIF.
       RETURN.
+    ENDIF.
+
+    IF ls_prepared-update_vendor_batch = abap_true.
+      DATA(ls_attributes)  = VALUE bapibatchatt( vendrbatch = ls_prepared-vendor_batch ).
+      DATA(ls_attributesx) = VALUE bapibatchattx( vendrbatch = abap_true ).
+      CLEAR lt_return.
+
+      CALL FUNCTION 'BAPI_BATCH_CHANGE'
+        EXPORTING
+          material_long    = iv_matnr
+          batch            = iv_charg
+          batchattributes  = ls_attributes
+          batchattributesx = ls_attributesx
+        TABLES
+          return           = lt_return.
+
+      LOOP AT lt_return INTO ls_return WHERE type = 'E' OR type = 'A' OR type = 'X'.
+        rs_result-status = |Vendor Batch update failed ({ ls_return-id } { ls_return-number }) { ls_return-message }|.
+        CALL FUNCTION 'TRANSACTION_ABORT'
+          EXPORTING
+            transaction_id = lv_transaction.
+        RETURN.
+      ENDLOOP.
     ENDIF.
 
     CALL FUNCTION 'BAPI_TRANSACTION_COMMIT'
@@ -744,13 +813,20 @@ CLASS lcl_batch_char IMPLEMENTATION.
       IMPORTING
         return = ls_commit.
 
-    IF iv_upload = abap_true AND ls_commit-type CA 'EAX' AND ls_commit-type IS NOT INITIAL.
+    IF ( iv_upload = abap_true OR ls_prepared-update_vendor_batch = abap_true )
+      AND ls_commit-type CA 'EAX' AND ls_commit-type IS NOT INITIAL.
       rs_result-status = |Commit failed: { ls_commit-message }|.
       RETURN.
     ENDIF.
 
     rs_result = VALUE #( ok     = abap_true
                          status = 'Update batch classification completed' ).
+    IF ls_prepared-update_vendor_batch = abap_true.
+      rs_result-status = 'Update Vendor Batch completed'.
+      IF ls_prepared-update_classification = abap_true.
+        rs_result-status = 'Update batch classification and Vendor Batch completed'.
+      ENDIF.
+    ENDIF.
   ENDMETHOD.
 
   METHOD split_values.
