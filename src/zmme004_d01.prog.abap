@@ -31,13 +31,13 @@ CLASS lcl_workbook DEFINITION FINAL.
     CONSTANTS c_template_file TYPE string VALUE 'ZMME004_Template.xlsx'.
 
     CLASS-METHODS create_template
-      RETURNING VALUE(rv_workbook) TYPE xstring
-      RAISING   lcx_error.
+      RETURNING VALUE(rv_workbook) TYPE xstring.
 
-    CLASS-METHODS keep_template_sheet
-      IMPORTING iv_workbook        TYPE xstring
-      RETURNING VALUE(rv_workbook) TYPE xstring
-      RAISING   lcx_error.
+    CLASS-METHODS template_sheet_xml
+      RETURNING VALUE(rv_xml) TYPE string.
+
+    CLASS-METHODS template_styles_xml
+      RETURNING VALUE(rv_xml) TYPE string.
 
     CLASS-METHODS open
       IMPORTING iv_file         TYPE string
@@ -222,8 +222,6 @@ CLASS lcl_app DEFINITION FINAL.
       RETURNING VALUE(rv_matnr) TYPE matnr.
 
   PRIVATE SECTION.
-    CONSTANTS c_first_char_col TYPE i VALUE 4.
-
     DATA: mt_chars             TYPE tt_atnam,
           mt_rows              TYPE tt_batch_row,
           mv_update_requested TYPE abap_bool,

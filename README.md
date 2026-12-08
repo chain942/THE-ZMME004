@@ -20,8 +20,8 @@
 
 ### Excel Upload
 
-1. เลือก **Excel Upload** แล้วกด **Download Template** เพื่อบันทึกไฟล์ `ZMME004_Template.xlsx` ที่มีแท็บ **Template** เพียงแท็บเดียว หัวคอลัมน์อยู่ในแถว 1 ให้เริ่มกรอกแถว 2 หนึ่งแถวต่อหนึ่ง Batch
-2. วาง **Material**, **Plant**, **Batch** ในคอลัมน์ A, B, C ตามลำดับ ตั้งแต่คอลัมน์ D ใช้ชื่อเทคนิคของ Characteristic ตาม Batch Class ที่เกี่ยวข้อง
+1. เลือก **Excel Upload** แล้วกด **Download Template** เพื่อบันทึกไฟล์ `ZMME004_Template.xlsx` ที่มีแท็บ **Template** เพียงแท็บเดียว แถว 1 แสดงกลุ่มคอลัมน์ และแถว 2 มี `**header` ที่ A2
+2. เริ่มกรอกข้อมูลที่แถว 3 วาง **Material**, **Plant**, **Batch** ในคอลัมน์ B, C, D ตั้งแต่คอลัมน์ E ใช้ชื่อเทคนิคของ Characteristic ตาม Batch Class ที่เกี่ยวข้อง
 3. ใช้ F4 ที่ **File name** เพื่อเลือกไฟล์ที่กรอกแล้ว จากนั้นกด **Execute (F8)**
 4. ตรวจ **Preview** โดยดูคอลัมน์ **Current** (ค่าใน SAP) คู่กับ **Excel** (ค่าที่ขอแก้) และดูคอลัมน์ **Message** แถวสีเหลืองที่ขึ้น `Ready for update` พร้อมให้บันทึก แถวสีแดงแสดงสาเหตุที่ยังอัปเดตไม่ได้
 5. กด **Update** เพื่อบันทึก **ทุกแถวที่ขึ้น `Ready for update`** รวมถึงแถวที่ Filter ซ่อนอยู่ ถ้าต้องการแก้ไฟล์ก่อน ให้กด **Back** ออกจาก Preview แล้วเลือกไฟล์ใหม่
@@ -34,7 +34,7 @@
 | `0` | อัปเดตเป็นศูนย์ หาก Characteristic รับค่านี้ |
 | ค่าอื่น เช่น `CERT-001` | ส่งค่าไปอัปเดตตามชนิดและกติกาของ Characteristic |
 
-ตัวอย่างสมมติ ให้เปลี่ยนชื่อคอลัมน์ D เป็นต้นไปและรหัสในแต่ละแถวเป็นค่าของระบบจริง
+ตัวอย่างสมมติสำหรับตาราง **Data Test** แบบหัวคอลัมน์ที่ A1 ซึ่งยังอัปโหลดได้ ให้เปลี่ยนชื่อ Characteristic และรหัสในแต่ละแถวเป็นค่าของระบบจริง
 
 | MATNR | PLANT | BATCH | Z_EXAMPLE_CERT | Z_EXAMPLE_RESULT |
 |---|---|---|---|---|
@@ -69,7 +69,7 @@ RICEFW: แถว 21 (ZMME004) ใน `THE_RICEFW_List_V2.0_PP_ABAP_Estimate_202
 flowchart TD
   A["Selection screen"] --> B{"Input Method"}
   B -->|"Direct Screen Entry"| C["อ่าน batch จาก MCHA\nmaterial + plant + batch range"]
-  B -->|"Excel Upload"| D["อ่าน sheet แรกของไฟล์ .xlsx\nแถว 1 = หัวคอลัมน์"]
+  B -->|"Excel Upload"| D["อ่าน sheet แรกของไฟล์ .xlsx"]
   C --> E["เช็คสิทธิ์ M_MATE_WRK ทุก plant"]
   D --> P["เช็คสิทธิ์ M_MATE_WRK ทุก plant"]
   E -->|"ผ่าน"| F["วนทีละ batch"]
@@ -101,7 +101,7 @@ flowchart TD
 | `P_ATN1`–`P_ATN5` | Parameter + F4 + ปุ่มล้าง | Characteristic | F4 กรองตาม batch class ของ material บนจอ |
 | `P_VAL1`–`P_VAL5` | Parameter (lower case) | Value | |
 | `P_FILE` | Parameter + F4 | File name | อ่านเฉพาะ sheet แรกของไฟล์ |
-| `ZTPL` | Pushbutton | Download Template | บันทึกไฟล์ .xlsx หัวคอลัมน์ตามตัวอย่าง Z10 โดยเว้นแถวข้อมูลไว้ให้กรอก |
+| `ZTPL` | Pushbutton | Download Template | บันทึกไฟล์ .xlsx แท็บเดียวแบบ `**header` พร้อมหัวคอลัมน์ตัวอย่าง Z10 |
 
 Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Characteristic,
 `M01` Direct Screen Entry, `M02` Excel Upload, `T01` Download Template, `N01`/`N02` ข้อความช่วยกรอก Direct Entry, `B04`/`B05` และ `N03`/`N04` ชื่อหน้าจอ ปุ่ม และข้อความบน Excel Preview
@@ -112,8 +112,9 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 |---|---|---|---|
 | Material | Plant | Batch | ชื่อ characteristic เช่น `ZMM_LOCATION_CODE`, `ZSO_BOI_NO`, `ZQM_UDCODE` |
 
-- 3 คอลัมน์แรกอ่านตามตำแหน่ง ไม่สนชื่อหัวคอลัมน์ ตั้งแต่ D เป็นต้นไปหัวคอลัมน์ต้องเป็นชื่อ characteristic
-- คอลัมน์ที่หัวว่างจะถูกข้าม แถวที่ A–C ว่างทั้งหมดก็ถูกข้าม
+- แบบ **Template** ใช้ `**header` ที่ A2, Key ที่ B2:D2, Characteristic ตั้งแต่ E2 และข้อมูลตั้งแต่แถว 3
+- แบบ **Data Test** ใช้หัวคอลัมน์แถว 1, Key ที่ A1:C1, Characteristic ตั้งแต่ D1 และข้อมูลตั้งแต่แถว 2
+- คอลัมน์ Characteristic ที่หัวว่างและแถวที่ Key ทั้งสามช่องว่างจะถูกข้าม
 - Material ผ่าน `MATN1` ส่วน Plant กับ Batch ผ่าน `ALPHA` (cell ตัวเลข `996211` จะกลายเป็น `0000996211`)
 - หลายค่าในช่องเดียวคั่นด้วย `;` (แยกเป็นค่าละแถวแล้ว condense ทีละค่า)
 - characteristic ชนิด DATE รับได้ทั้ง `YYYYMMDD`, `DD.MM.YYYY` และ cell วันที่ของ Excel (serial)
@@ -193,7 +194,8 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 - [ ] Pull ผ่าน abapGit แล้ว syntax check ZMME004 (abaplint ผ่านแล้ว แต่ไม่ได้ตรวจ signature ของ
       `cl_fdt_xl_spreadsheet`, `cl_salv_*`, `cl_gui_frontend_services` เพราะไม่มี stub)
 - [ ] เช็ค text symbols / selection texts ใน SE38 (ส่งมากับ XML แล้ว)
-- [ ] กด Download Template ใน Excel Upload โดยยังไม่ได้เลือกไฟล์ แล้วตรวจหัวคอลัมน์แถว 1 และลองกรอกข้อมูลแถว 2 เพื่อ Upload กลับมา
+- [ ] กด Download Template ใน Excel Upload โดยยังไม่ได้เลือกไฟล์ แล้วตรวจแท็บ Template แท็บเดียว, `**header` ที่ A2 และลอง Upload ข้อมูลที่กรอกในแถว 3
+- [ ] Upload ไฟล์ Data Test เดิมที่เริ่มหัวคอลัมน์ A1 แล้วตรวจว่า Preview อ่าน Batch และ Characteristic ถูกคอลัมน์
 - [ ] ทดสอบ Excel บน SAP GUI for HTML: เลือกไฟล์ → Execute → Preview → Back แล้วตรวจว่าไม่มีค่าเปลี่ยนใน `MSC3N`
 - [ ] ทดสอบ Excel Preview ที่มีทั้งแถวพร้อมบันทึกและแถวผิดพลาด แล้วกด Update ตรวจผลใน ALV และ `MSC3N`
 - [ ] ทดสอบเซลล์ว่าง, `BLANK`, `0` ทั้งกรณีตั้งค่าใหม่และแทนค่าเดิม รวมถึง DATE / NUM และ multiple value

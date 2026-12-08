@@ -71,94 +71,10 @@ CLASS lcl_workbook IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD create_template.
-    TYPES: BEGIN OF ty_template_row,
-             matnr    TYPE string,
-             plant    TYPE string,
-             batch    TYPE string,
-             zchem_c  TYPE string,
-             zchem_si TYPE string,
-             zchem_mn TYPE string,
-             zchem_p  TYPE string,
-             zchem_s  TYPE string,
-           END OF ty_template_row.
-
-    DATA: lt_template TYPE STANDARD TABLE OF ty_template_row WITH EMPTY KEY,
-          lt_columns  TYPE if_fdt_doc_spreadsheet=>t_column.
-
-    APPEND INITIAL LINE TO lt_template ASSIGNING FIELD-SYMBOL(<lfs_row>).
-    DATA(lo_row_type) = CAST cl_abap_structdescr(
-      cl_abap_typedescr=>describe_by_data( <lfs_row> ) ).
-
-    LOOP AT lo_row_type->get_components( ) INTO DATA(ls_field).
-      DATA(lv_column) = sy-tabix.
-      APPEND INITIAL LINE TO lt_columns ASSIGNING FIELD-SYMBOL(<lfs_column>).
-      <lfs_column>-id           = lv_column.
-      <lfs_column>-name         = ls_field-name.
-      <lfs_column>-display_name = COND #( WHEN ls_field-name = 'BATCH' THEN 'BATCH NUM'
-                                          ELSE ls_field-name ).
-      <lfs_column>-is_result    = abap_true.
-      <lfs_column>-type         = ls_field-type.
-    ENDLOOP.
-
-    TRY.
-        rv_workbook = cl_fdt_xl_spreadsheet=>if_fdt_doc_spreadsheet~create_document(
-          columns       = lt_columns
-          itab          = REF #( lt_template )
-          iv_call_type  = if_fdt_doc_spreadsheet=>gc_call_dec_table
-          iv_sheet_name = 'Template' ).
-      CATCH cx_fdt_excel_core INTO DATA(lx_excel).
-        RAISE EXCEPTION TYPE lcx_error
-          EXPORTING iv_text = |Cannot create the Excel template: { lx_excel->get_text( ) }|.
-    ENDTRY.
-
-    IF rv_workbook IS INITIAL.
-      RAISE EXCEPTION TYPE lcx_error
-        EXPORTING iv_text = 'Cannot create the Excel template'.
-    ENDIF.
-
-    rv_workbook = keep_template_sheet( rv_workbook ).
-  ENDMETHOD.
-
-  METHOD keep_template_sheet.
     CONSTANTS lc_rel_namespace TYPE string VALUE
       'http://schemas.openxmlformats.org/officeDocument/2006/relationships'.
 
-    DATA lv_content TYPE xstring.
-
-    DATA(lo_source) = NEW cl_abap_zip( ).
-    lo_source->load(
-      EXPORTING
-        zip     = iv_workbook
-      EXCEPTIONS
-        OTHERS  = 1 ).
-
-    IF sy-subrc <> 0.
-      RAISE EXCEPTION TYPE lcx_error
-        EXPORTING iv_text = 'Cannot open the generated template workbook'.
-    ENDIF.
-
     DATA(lo_template) = NEW cl_abap_zip( ).
-    DATA(lt_parts) = VALUE string_table( ( 'xl/worksheets/sheet1.xml' )
-                                         ( 'xl/styles.xml' )
-                                         ( 'xl/sharedStrings.xml' ) ).
-
-    " คงชีต Template และส่วนที่ชีตใช้งาน
-    LOOP AT lt_parts INTO DATA(lv_part).
-      lo_source->get(
-        EXPORTING
-          name    = lv_part
-        IMPORTING
-          content = lv_content
-        EXCEPTIONS
-          OTHERS  = 1 ).
-
-      IF sy-subrc <> 0.
-        RAISE EXCEPTION TYPE lcx_error
-          EXPORTING iv_text = |Cannot read template workbook part { lv_part }|.
-      ENDIF.
-
-      lo_template->add( name = lv_part content = lv_content ).
-    ENDLOOP.
 
     " Workbook อ้างถึงชีตแรกเท่านั้น
     DATA(lv_content_types) =
@@ -189,6 +105,15 @@ CLASS lcl_workbook IMPLEMENTATION.
       && |<Relationship Id="rId2" Type="{ lc_rel_namespace }/styles" Target="styles.xml"/>|
       && |<Relationship Id="rId3" Type="{ lc_rel_namespace }/sharedStrings" Target="sharedStrings.xml"/>|
       && '</Relationships>'.
+    DATA(lv_shared_strings) =
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="12" uniqueCount="12">'
+      && '<si><t>Fix Field</t></si><si><t>Dynamic Field Characteristic</t></si>'
+      && '<si><t>**header</t></si><si><t>MATNR</t></si><si><t>PLANT</t></si>'
+      && '<si><t>BATCH NUM</t></si><si><t>ZCHEM_C</t></si><si><t>ZCHEM_SI</t></si>'
+      && '<si><t>ZCHEM_MN</t></si><si><t>ZCHEM_P</t></si><si><t>ZCHEM_S</t></si>'
+      && '<si><t>**value</t></si></sst>'.
+    DATA(lv_sheet)  = template_sheet_xml( ).
+    DATA(lv_styles) = template_styles_xml( ).
 
     lo_template->add( name    = '[Content_Types].xml'
                       content = cl_abap_codepage=>convert_to( source = lv_content_types ) ).
@@ -198,8 +123,84 @@ CLASS lcl_workbook IMPLEMENTATION.
                       content = cl_abap_codepage=>convert_to( source = lv_workbook ) ).
     lo_template->add( name    = 'xl/_rels/workbook.xml.rels'
                       content = cl_abap_codepage=>convert_to( source = lv_workbook_relationships ) ).
+    lo_template->add( name    = 'xl/worksheets/sheet1.xml'
+                      content = cl_abap_codepage=>convert_to( source = lv_sheet ) ).
+    lo_template->add( name    = 'xl/styles.xml'
+                      content = cl_abap_codepage=>convert_to( source = lv_styles ) ).
+    lo_template->add( name    = 'xl/sharedStrings.xml'
+                      content = cl_abap_codepage=>convert_to( source = lv_shared_strings ) ).
 
     rv_workbook = lo_template->save( ).
+  ENDMETHOD.
+
+  METHOD template_sheet_xml.
+    rv_xml = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      && '<dimension ref="A1:I5"/><sheetViews><sheetView workbookViewId="0" tabSelected="1"/></sheetViews>'
+      && '<sheetFormatPr defaultColWidth="11.9140625" defaultRowHeight="16.5"/>'
+      && '<cols><col min="2" max="2" width="18.33203125" customWidth="1"/>'
+      && '<col min="4" max="4" width="15.9140625" customWidth="1"/>'
+      && '<col min="5" max="5" width="13.83203125" customWidth="1"/>'
+      && '<col min="6" max="6" width="15.4140625" customWidth="1"/>'
+      && '<col min="7" max="7" width="16.08203125" customWidth="1"/></cols>'
+      && '<sheetData><row r="1"><c r="B1" s="4" t="s"><v>0</v></c><c r="C1" s="4"/><c r="D1" s="4"/>'
+      && '<c r="E1" s="5" t="s"><v>1</v></c><c r="F1" s="5"/><c r="G1" s="5"/>'
+      && '<c r="H1" s="5"/><c r="I1" s="5"/></row>'
+      && '<row r="2" ht="17" customHeight="1"><c r="A2" s="1" t="s"><v>2</v></c>'
+      && '<c r="B2" s="2" t="s"><v>3</v></c><c r="C2" s="2" t="s"><v>4</v></c>'
+      && '<c r="D2" s="2" t="s"><v>5</v></c><c r="E2" s="3" t="s"><v>6</v></c>'
+      && '<c r="F2" s="3" t="s"><v>7</v></c><c r="G2" s="3" t="s"><v>8</v></c>'
+      && '<c r="H2" s="3" t="s"><v>9</v></c><c r="I2" s="3" t="s"><v>10</v></c></row>'.
+
+    DO 3 TIMES.
+      DATA(lv_row) = sy-index + 2.
+      rv_xml = rv_xml && |<row r="{ lv_row }">|.
+      IF lv_row = 3.
+        rv_xml = rv_xml && '<c r="A3" s="1" t="s"><v>11</v></c>'.
+      ENDIF.
+
+      rv_xml = rv_xml
+            && |<c r="B{ lv_row }" s="6"/><c r="C{ lv_row }" s="6"/><c r="D{ lv_row }" s="6"/>|
+            && |<c r="E{ lv_row }" s="7"/><c r="F{ lv_row }" s="7"/><c r="G{ lv_row }" s="7"/>|
+            && |<c r="H{ lv_row }" s="7"/><c r="I{ lv_row }" s="7"/></row>|.
+    ENDDO.
+
+    rv_xml = rv_xml && '</sheetData><mergeCells count="2">'
+                    && '<mergeCell ref="B1:D1"/><mergeCell ref="E1:I1"/></mergeCells></worksheet>'.
+  ENDMETHOD.
+
+  METHOD template_styles_xml.
+    rv_xml = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      && '<fonts count="4"><font><sz val="11"/><name val="Aptos Narrow"/></font>'
+      && '<font><b/><sz val="11"/><name val="Aptos Narrow"/></font>'
+      && '<font><sz val="10"/><name val="Aptos Display"/></font>'
+      && '<font><sz val="10.5"/><name val="Leelawadee UI"/></font></fonts>'
+      && '<fills count="5"><fill><patternFill patternType="none"/></fill>'
+      && '<fill><patternFill patternType="gray125"/></fill>'
+      && '<fill><patternFill patternType="solid"><fgColor rgb="FFE97132"/></patternFill></fill>'
+      && '<fill><patternFill patternType="solid"><fgColor rgb="FF4EA72E"/></patternFill></fill>'
+      && '<fill><patternFill patternType="solid"><fgColor rgb="FFFFE5E5"/></patternFill></fill></fills>'
+      && '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
+      && '<border><left style="thin"/><right style="thin"/><top style="thin"/>'
+      && '<bottom style="thin"/><diagonal/></border></borders>'
+      && '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      && '<cellXfs count="8">'
+      && '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+      && '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+      && '<xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0"'
+      && ' applyFont="1" applyBorder="1" applyAlignment="1">'
+      && '<alignment horizontal="left" vertical="center"/></xf>'
+      && '<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0"'
+      && ' applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
+      && '<alignment horizontal="left" vertical="top"/></xf>'
+      && '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1" applyAlignment="1">'
+      && '<alignment horizontal="center" vertical="center"/></xf>'
+      && '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyAlignment="1">'
+      && '<alignment horizontal="center" vertical="center"/></xf>'
+      && '<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0"'
+      && ' applyNumberFormat="1" applyBorder="1"/>'
+      && '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">'
+      && '<alignment horizontal="center"/></xf></cellXfs>'
+      && '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'.
   ENDMETHOD.
 
   METHOD read_first_sheet.
@@ -1018,29 +1019,57 @@ CLASS lcl_app IMPLEMENTATION.
     DATA lt_columns TYPE STANDARD TABLE OF ty_column WITH EMPTY KEY.
 
     DATA(lt_sheet) = lcl_workbook=>read_first_sheet( CONV #( p_file ) ).
+    DATA(lv_header_row) = 1.
+    DATA(lv_material_col) = 1.
 
-    " หัวตาราง: MATNR, PLANT, BATCH แล้วตามด้วยชื่อ characteristic
-    DATA(lt_header) = VALUE string_table( lt_sheet[ 1 ] OPTIONAL ).
+    DATA(lt_marked_header) = VALUE string_table( lt_sheet[ 2 ] OPTIONAL ).
+    DATA(lv_marker) = VALUE string( lt_marked_header[ 1 ] OPTIONAL ).
 
-    LOOP AT lt_header INTO DATA(lv_header) FROM c_first_char_col.
+    IF to_upper( lv_marker ) = '**HEADER'.
+      DATA(lv_material_header) = VALUE string( lt_marked_header[ 2 ] OPTIONAL ).
+      DATA(lv_plant_header)    = VALUE string( lt_marked_header[ 3 ] OPTIONAL ).
+      DATA(lv_batch_header)    = VALUE string( lt_marked_header[ 4 ] OPTIONAL ).
+
+      IF to_upper( lv_material_header ) <> 'MATNR'
+        OR to_upper( lv_plant_header ) <> 'PLANT'
+        OR ( to_upper( lv_batch_header ) <> 'BATCH NUM'
+             AND to_upper( lv_batch_header ) <> 'BATCH' ).
+        RAISE EXCEPTION TYPE lcx_error
+          EXPORTING iv_text = 'Row 2 must contain MATNR, PLANT and BATCH NUM in columns B to D'.
+      ENDIF.
+
+      lv_header_row   = 2.
+      lv_material_col = 2.
+    ENDIF.
+
+    DATA(lv_plant_col) = lv_material_col + 1.
+    DATA(lv_batch_col) = lv_material_col + 2.
+    DATA(lv_char_col)  = lv_material_col + 3.
+    DATA(lv_data_row)  = lv_header_row + 1.
+    DATA(lt_header)   = VALUE string_table( lt_sheet[ lv_header_row ] OPTIONAL ).
+
+    " หัวคอลัมน์ Characteristic
+    LOOP AT lt_header INTO DATA(lv_header) FROM lv_char_col.
       IF lv_header IS NOT INITIAL.
-        APPEND VALUE #( index   = sy-tabix
-                        charact = to_upper( lv_header ) ) TO lt_columns.
+        DATA(lv_input_col) = sy-tabix.
+        APPEND INITIAL LINE TO lt_columns ASSIGNING FIELD-SYMBOL(<lfs_column>).
+        <lfs_column>-index   = lv_input_col.
+        <lfs_column>-charact = to_upper( lv_header ).
       ENDIF.
     ENDLOOP.
 
     IF lt_columns IS INITIAL.
       RAISE EXCEPTION TYPE lcx_error
-        EXPORTING iv_text = 'Row 1 of the worksheet has no characteristic column'.
+        EXPORTING iv_text = |Row { lv_header_row } of the worksheet has no characteristic column|.
     ENDIF.
 
     mt_chars = VALUE #( FOR ls_col IN lt_columns ( ls_col-charact ) ).
 
-    " ข้อมูลเริ่มแถว 2
-    LOOP AT lt_sheet INTO DATA(lt_cells) FROM 2.
-      DATA(lv_matnr) = VALUE string( lt_cells[ 1 ] OPTIONAL ).
-      DATA(lv_plant) = VALUE string( lt_cells[ 2 ] OPTIONAL ).
-      DATA(lv_batch) = VALUE string( lt_cells[ 3 ] OPTIONAL ).
+    " ข้อมูล Batch
+    LOOP AT lt_sheet INTO DATA(lt_cells) FROM lv_data_row.
+      DATA(lv_matnr) = VALUE string( lt_cells[ lv_material_col ] OPTIONAL ).
+      DATA(lv_plant) = VALUE string( lt_cells[ lv_plant_col ] OPTIONAL ).
+      DATA(lv_batch) = VALUE string( lt_cells[ lv_batch_col ] OPTIONAL ).
 
       IF lv_matnr IS INITIAL AND lv_plant IS INITIAL AND lv_batch IS INITIAL.
         CONTINUE.
