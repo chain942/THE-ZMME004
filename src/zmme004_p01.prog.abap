@@ -51,7 +51,13 @@ CLASS lcl_workbook IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_workbook) = create_template( ).
+    TRY.
+        DATA(lv_workbook) = create_template( ).
+      CATCH zcx_excel INTO DATA(lx_excel).
+        RAISE EXCEPTION TYPE lcx_error
+          EXPORTING iv_text = |Cannot create the Excel template ({ lx_excel->get_text( ) })|.
+    ENDTRY.
+
     DATA(lt_binary)   = cl_bcs_convert=>xstring_to_solix( lv_workbook ).
 
     cl_gui_frontend_services=>gui_download(
@@ -71,136 +77,102 @@ CLASS lcl_workbook IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD create_template.
-    CONSTANTS lc_rel_namespace TYPE string VALUE
-      'http://schemas.openxmlformats.org/officeDocument/2006/relationships'.
+    DATA(lo_excel) = NEW zcl_excel( ).
+    DATA(lo_sheet) = lo_excel->get_active_worksheet( ).
+    lo_sheet->set_title( 'Template' ).
 
-    DATA(lo_template) = NEW cl_abap_zip( ).
+    " หัวกลุ่มคอลัมน์
+    DATA(lo_fixed_group) = lo_excel->add_new_style( ).
+    lo_fixed_group->font->name = 'Aptos Narrow'.
+    CLEAR lo_fixed_group->font->scheme.
+    lo_fixed_group->alignment->horizontal = zcl_excel_style_alignment=>c_horizontal_center.
+    lo_fixed_group->alignment->vertical   = zcl_excel_style_alignment=>c_vertical_center.
+    lo_fixed_group->fill->filltype        = zcl_excel_style_fill=>c_fill_solid.
+    lo_fixed_group->fill->fgcolor-rgb     = 'FFE97132'.
 
-    " Workbook อ้างถึงชีตแรกเท่านั้น
-    DATA(lv_content_types) =
-        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-      && '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-      && '<Override PartName="/xl/workbook.xml" ContentType='
-      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-      && '<Override PartName="/xl/worksheets/sheet1.xml" ContentType='
-      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-      && '<Override PartName="/xl/styles.xml" ContentType='
-      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
-      && '<Override PartName="/xl/sharedStrings.xml" ContentType='
-      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
-      && '</Types>'.
-    DATA(lv_root_relationships) =
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-      && |<Relationship Id="rId1" Type="{ lc_rel_namespace }/officeDocument" Target="xl/workbook.xml"/>|
-      && '</Relationships>'.
-    DATA(lv_workbook) =
-        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
-      && | xmlns:r="{ lc_rel_namespace }">|
-      && '<bookViews><workbookView activeTab="0"/></bookViews>'
-      && '<sheets><sheet name="Template" sheetId="1" r:id="rId1"/></sheets>'
-      && '</workbook>'.
-    DATA(lv_workbook_relationships) =
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-      && |<Relationship Id="rId1" Type="{ lc_rel_namespace }/worksheet" Target="worksheets/sheet1.xml"/>|
-      && |<Relationship Id="rId2" Type="{ lc_rel_namespace }/styles" Target="styles.xml"/>|
-      && |<Relationship Id="rId3" Type="{ lc_rel_namespace }/sharedStrings" Target="sharedStrings.xml"/>|
-      && '</Relationships>'.
-    DATA(lv_shared_strings) =
-        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="12" uniqueCount="12">'
-      && '<si><t>Fix Field</t></si><si><t>Dynamic Field Characteristic</t></si>'
-      && '<si><t>**header</t></si><si><t>MATNR</t></si><si><t>PLANT</t></si>'
-      && '<si><t>BATCH NUM</t></si><si><t>ZCHEM_C</t></si><si><t>ZCHEM_SI</t></si>'
-      && '<si><t>ZCHEM_MN</t></si><si><t>ZCHEM_P</t></si><si><t>ZCHEM_S</t></si>'
-      && '<si><t>**value</t></si></sst>'.
-    DATA(lv_sheet)  = template_sheet_xml( ).
-    DATA(lv_styles) = template_styles_xml( ).
+    DATA(lo_dynamic_group) = lo_excel->add_new_style( io_clone_of = lo_fixed_group ).
+    lo_dynamic_group->fill->fgcolor-rgb = 'FF4EA72E'.
 
-    lo_template->add( name    = '[Content_Types].xml'
-                      content = cl_abap_codepage=>convert_to( source = lv_content_types ) ).
-    lo_template->add( name    = '_rels/.rels'
-                      content = cl_abap_codepage=>convert_to( source = lv_root_relationships ) ).
-    lo_template->add( name    = 'xl/workbook.xml'
-                      content = cl_abap_codepage=>convert_to( source = lv_workbook ) ).
-    lo_template->add( name    = 'xl/_rels/workbook.xml.rels'
-                      content = cl_abap_codepage=>convert_to( source = lv_workbook_relationships ) ).
-    lo_template->add( name    = 'xl/worksheets/sheet1.xml'
-                      content = cl_abap_codepage=>convert_to( source = lv_sheet ) ).
-    lo_template->add( name    = 'xl/styles.xml'
-                      content = cl_abap_codepage=>convert_to( source = lv_styles ) ).
-    lo_template->add( name    = 'xl/sharedStrings.xml'
-                      content = cl_abap_codepage=>convert_to( source = lv_shared_strings ) ).
+    lo_sheet->set_merge( ip_range = 'B1:D1'
+                         ip_value = 'Fix Field'
+                         ip_style = lo_fixed_group->get_guid( ) ).
+    lo_sheet->set_merge( ip_range = 'E1:I1'
+                         ip_value = 'Dynamic Field Characteristic'
+                         ip_style = lo_dynamic_group->get_guid( ) ).
 
-    rv_workbook = lo_template->save( ).
-  ENDMETHOD.
+    " หัวคอลัมน์
+    DATA(lo_border) = NEW zcl_excel_style_border( ).
+    lo_border->border_style = zcl_excel_style_border=>c_border_thin.
 
-  METHOD template_sheet_xml.
-    rv_xml = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-      && '<dimension ref="A1:I5"/><sheetViews><sheetView workbookViewId="0" tabSelected="1"/></sheetViews>'
-      && '<sheetFormatPr defaultColWidth="11.9140625" defaultRowHeight="16.5"/>'
-      && '<cols><col min="2" max="2" width="18.33203125" customWidth="1"/>'
-      && '<col min="4" max="4" width="15.9140625" customWidth="1"/>'
-      && '<col min="5" max="5" width="13.83203125" customWidth="1"/>'
-      && '<col min="6" max="6" width="15.4140625" customWidth="1"/>'
-      && '<col min="7" max="7" width="16.08203125" customWidth="1"/></cols>'
-      && '<sheetData><row r="1"><c r="B1" s="4" t="s"><v>0</v></c><c r="C1" s="4"/><c r="D1" s="4"/>'
-      && '<c r="E1" s="5" t="s"><v>1</v></c><c r="F1" s="5"/><c r="G1" s="5"/>'
-      && '<c r="H1" s="5"/><c r="I1" s="5"/></row>'
-      && '<row r="2" ht="17" customHeight="1"><c r="A2" s="1" t="s"><v>2</v></c>'
-      && '<c r="B2" s="2" t="s"><v>3</v></c><c r="C2" s="2" t="s"><v>4</v></c>'
-      && '<c r="D2" s="2" t="s"><v>5</v></c><c r="E2" s="3" t="s"><v>6</v></c>'
-      && '<c r="F2" s="3" t="s"><v>7</v></c><c r="G2" s="3" t="s"><v>8</v></c>'
-      && '<c r="H2" s="3" t="s"><v>9</v></c><c r="I2" s="3" t="s"><v>10</v></c></row>'.
+    DATA(lo_fixed_header) = lo_excel->add_new_style( ).
+    lo_fixed_header->font->name            = 'Aptos Display'.
+    lo_fixed_header->font->size            = 10.
+    lo_fixed_header->borders->allborders   = lo_border.
+    lo_fixed_header->alignment->horizontal = zcl_excel_style_alignment=>c_horizontal_left.
+    lo_fixed_header->alignment->vertical   = zcl_excel_style_alignment=>c_vertical_center.
+    CLEAR lo_fixed_header->font->scheme.
 
-    DO 3 TIMES.
-      DATA(lv_row) = sy-index + 2.
-      rv_xml = rv_xml && |<row r="{ lv_row }">|.
-      IF lv_row = 3.
-        rv_xml = rv_xml && '<c r="A3" s="1" t="s"><v>11</v></c>'.
-      ENDIF.
+    DATA(lo_dynamic_header) = lo_excel->add_new_style( io_clone_of = lo_fixed_header ).
+    lo_dynamic_header->font->name          = 'Leelawadee UI'.
+    lo_dynamic_header->font->size          = '10.5'.
+    lo_dynamic_header->alignment->vertical = zcl_excel_style_alignment=>c_vertical_top.
+    lo_dynamic_header->fill->filltype      = zcl_excel_style_fill=>c_fill_solid.
+    lo_dynamic_header->fill->fgcolor-rgb   = 'FFFFE5E5'.
 
-      rv_xml = rv_xml
-            && |<c r="B{ lv_row }" s="6"/><c r="C{ lv_row }" s="6"/><c r="D{ lv_row }" s="6"/>|
-            && |<c r="E{ lv_row }" s="7"/><c r="F{ lv_row }" s="7"/><c r="G{ lv_row }" s="7"/>|
-            && |<c r="H{ lv_row }" s="7"/><c r="I{ lv_row }" s="7"/></row>|.
+    lo_sheet->set_cell( ip_columnrow = 'B2' ip_value = 'MATNR' ).
+    lo_sheet->set_cell( ip_columnrow = 'C2' ip_value = 'PLANT' ).
+    lo_sheet->set_cell( ip_columnrow = 'D2' ip_value = 'BATCH NUM' ).
+    lo_sheet->set_cell( ip_columnrow = 'E2' ip_value = 'ZCHEM_C' ).
+    lo_sheet->set_cell( ip_columnrow = 'F2' ip_value = 'ZCHEM_SI' ).
+    lo_sheet->set_cell( ip_columnrow = 'G2' ip_value = 'ZCHEM_MN' ).
+    lo_sheet->set_cell( ip_columnrow = 'H2' ip_value = 'ZCHEM_P' ).
+    lo_sheet->set_cell( ip_columnrow = 'I2' ip_value = 'ZCHEM_S' ).
+    lo_sheet->set_area_style( ip_range = 'B2:D2' ip_style = lo_fixed_header->get_guid( ) ).
+    lo_sheet->set_area_style( ip_range = 'E2:I2' ip_style = lo_dynamic_header->get_guid( ) ).
+
+    DATA(lo_marker) = lo_excel->add_new_style( ).
+    lo_marker->font->name = 'Aptos Narrow'.
+    lo_marker->font->bold = abap_true.
+    CLEAR lo_marker->font->scheme.
+    lo_sheet->set_cell( ip_columnrow = 'A2'
+                        ip_value     = '**header'
+                        ip_style     = lo_marker->get_guid( ) ).
+    lo_sheet->set_cell( ip_columnrow = 'A3'
+                        ip_value     = '**value'
+                        ip_style     = lo_marker->get_guid( ) ).
+
+    " ช่องกรอกข้อมูล
+    DATA(lo_key_input) = lo_excel->add_new_style( ).
+    lo_key_input->font->name                 = 'Aptos Narrow'.
+    lo_key_input->borders->allborders        = lo_border.
+    lo_key_input->number_format->format_code = zcl_excel_style_number_format=>c_format_text.
+    CLEAR lo_key_input->font->scheme.
+
+    DATA(lo_characteristic_input) = lo_excel->add_new_style( io_clone_of = lo_key_input ).
+    lo_characteristic_input->number_format->format_code =
+      zcl_excel_style_number_format=>c_format_general.
+    lo_characteristic_input->alignment->horizontal = zcl_excel_style_alignment=>c_horizontal_center.
+
+    lo_sheet->set_area_style( ip_range = 'B3:D5' ip_style = lo_key_input->get_guid( ) ).
+    lo_sheet->set_area_style( ip_range = 'E3:I5' ip_style = lo_characteristic_input->get_guid( ) ).
+
+    lo_sheet->set_column_width( ip_column = 'A' ip_width_fix = '11.9140625' ).
+    lo_sheet->set_column_width( ip_column = 'B' ip_width_fix = '18.33203125' ).
+    lo_sheet->set_column_width( ip_column = 'C' ip_width_fix = '11.9140625' ).
+    lo_sheet->set_column_width( ip_column = 'D' ip_width_fix = '15.9140625' ).
+    lo_sheet->set_column_width( ip_column = 'E' ip_width_fix = '13.83203125' ).
+    lo_sheet->set_column_width( ip_column = 'F' ip_width_fix = '15.4140625' ).
+    lo_sheet->set_column_width( ip_column = 'G' ip_width_fix = '16.08203125' ).
+    lo_sheet->set_column_width( ip_column = 'H' ip_width_fix = '11.9140625' ).
+    lo_sheet->set_column_width( ip_column = 'I' ip_width_fix = '11.9140625' ).
+
+    DO 5 TIMES.
+      lo_sheet->get_row( sy-index )->set_row_height( '16.5' ).
     ENDDO.
+    lo_sheet->get_row( 2 )->set_row_height( 17 ).
 
-    rv_xml = rv_xml && '</sheetData><mergeCells count="2">'
-                    && '<mergeCell ref="B1:D1"/><mergeCell ref="E1:I1"/></mergeCells></worksheet>'.
-  ENDMETHOD.
-
-  METHOD template_styles_xml.
-    rv_xml = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-      && '<fonts count="4"><font><sz val="11"/><name val="Aptos Narrow"/></font>'
-      && '<font><b/><sz val="11"/><name val="Aptos Narrow"/></font>'
-      && '<font><sz val="10"/><name val="Aptos Display"/></font>'
-      && '<font><sz val="10.5"/><name val="Leelawadee UI"/></font></fonts>'
-      && '<fills count="5"><fill><patternFill patternType="none"/></fill>'
-      && '<fill><patternFill patternType="gray125"/></fill>'
-      && '<fill><patternFill patternType="solid"><fgColor rgb="FFE97132"/></patternFill></fill>'
-      && '<fill><patternFill patternType="solid"><fgColor rgb="FF4EA72E"/></patternFill></fill>'
-      && '<fill><patternFill patternType="solid"><fgColor rgb="FFFFE5E5"/></patternFill></fill></fills>'
-      && '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
-      && '<border><left style="thin"/><right style="thin"/><top style="thin"/>'
-      && '<bottom style="thin"/><diagonal/></border></borders>'
-      && '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-      && '<cellXfs count="8">'
-      && '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-      && '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-      && '<xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0"'
-      && ' applyFont="1" applyBorder="1" applyAlignment="1">'
-      && '<alignment horizontal="left" vertical="center"/></xf>'
-      && '<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0"'
-      && ' applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
-      && '<alignment horizontal="left" vertical="top"/></xf>'
-      && '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1" applyAlignment="1">'
-      && '<alignment horizontal="center" vertical="center"/></xf>'
-      && '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyAlignment="1">'
-      && '<alignment horizontal="center" vertical="center"/></xf>'
-      && '<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0"'
-      && ' applyNumberFormat="1" applyBorder="1"/>'
-      && '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">'
-      && '<alignment horizontal="center"/></xf></cellXfs>'
-      && '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'.
+    DATA(lo_writer) = NEW zcl_excel_writer_2007( ).
+    rv_workbook = lo_writer->zif_excel_writer~write_file( lo_excel ).
   ENDMETHOD.
 
   METHOD read_first_sheet.
@@ -1085,7 +1057,8 @@ CLASS lcl_app IMPLEMENTATION.
       ENDTRY.
     ENDIF.
 
-    lt_exclude = VALUE #( ( 'ONLI' ) ( 'WB_EXEC' ) ( 'SJOB' ) ( 'PRIN' ) ( 'SPOS' ) ( 'GET' ) ).
+    lt_exclude = VALUE #( ( 'ONLI' ) ( 'CRET' ) ( 'WB_EXEC' )
+                          ( 'SJOB' ) ( 'PRIN' ) ( 'SPOS' ) ( 'GET' ) ).
 
     IF mv_has_ready_rows = abap_false OR mo_preview_alv IS NOT BOUND.
       APPEND 'FC01' TO lt_exclude.

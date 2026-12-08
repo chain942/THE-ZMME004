@@ -103,6 +103,8 @@ flowchart TD
 | `P_FILE` | Parameter + F4 | File name | อ่านเฉพาะ sheet แรกของไฟล์ |
 | `ZTPL` | Pushbutton | Download Template | บันทึกไฟล์ .xlsx แท็บเดียวแบบ `**header` พร้อมหัวคอลัมน์ตัวอย่าง Z10 |
 
+Download Template ใช้ ABAP2XLSX (`ZCL_EXCEL` และ `ZCL_EXCEL_WRITER_2007`) ซึ่งต้อง Active ในระบบ SAP ที่ติดตั้งโปรแกรม
+
 Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Characteristic,
 `M01` Direct Screen Entry, `M02` Excel Upload, `T01` Download Template, `N01`/`N02` ข้อความช่วยกรอก Direct Entry, `B04`/`B05` ชื่อหน้าจอ Preview และปุ่ม Update
 

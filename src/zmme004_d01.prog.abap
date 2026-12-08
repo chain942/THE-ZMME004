@@ -46,13 +46,8 @@ CLASS lcl_workbook DEFINITION FINAL.
       'http://schemas.openxmlformats.org/package/2006/relationships'.
 
     CLASS-METHODS create_template
-      RETURNING VALUE(rv_workbook) TYPE xstring.
-
-    CLASS-METHODS template_sheet_xml
-      RETURNING VALUE(rv_xml) TYPE string.
-
-    CLASS-METHODS template_styles_xml
-      RETURNING VALUE(rv_xml) TYPE string.
+      RETURNING VALUE(rv_workbook) TYPE xstring
+      RAISING   zcx_excel.
 
     CLASS-METHODS open
       IMPORTING iv_file         TYPE string
