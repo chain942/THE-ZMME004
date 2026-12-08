@@ -34,6 +34,11 @@ CLASS lcl_workbook DEFINITION FINAL.
       RETURNING VALUE(rv_workbook) TYPE xstring
       RAISING   lcx_error.
 
+    CLASS-METHODS keep_template_sheet
+      IMPORTING iv_workbook        TYPE xstring
+      RETURNING VALUE(rv_workbook) TYPE xstring
+      RAISING   lcx_error.
+
     CLASS-METHODS open
       IMPORTING iv_file         TYPE string
       RETURNING VALUE(ro_excel) TYPE REF TO cl_fdt_xl_spreadsheet

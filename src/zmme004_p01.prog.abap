@@ -115,6 +115,91 @@ CLASS lcl_workbook IMPLEMENTATION.
       RAISE EXCEPTION TYPE lcx_error
         EXPORTING iv_text = 'Cannot create the Excel template'.
     ENDIF.
+
+    rv_workbook = keep_template_sheet( rv_workbook ).
+  ENDMETHOD.
+
+  METHOD keep_template_sheet.
+    CONSTANTS lc_rel_namespace TYPE string VALUE
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships'.
+
+    DATA lv_content TYPE xstring.
+
+    DATA(lo_source) = NEW cl_abap_zip( ).
+    lo_source->load(
+      EXPORTING
+        zip     = iv_workbook
+      EXCEPTIONS
+        OTHERS  = 1 ).
+
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = 'Cannot open the generated template workbook'.
+    ENDIF.
+
+    DATA(lo_template) = NEW cl_abap_zip( ).
+    DATA(lt_parts) = VALUE string_table( ( 'xl/worksheets/sheet1.xml' )
+                                         ( 'xl/styles.xml' )
+                                         ( 'xl/sharedStrings.xml' ) ).
+
+    " คงชีต Template และส่วนที่ชีตใช้งาน
+    LOOP AT lt_parts INTO DATA(lv_part).
+      lo_source->get(
+        EXPORTING
+          name    = lv_part
+        IMPORTING
+          content = lv_content
+        EXCEPTIONS
+          OTHERS  = 1 ).
+
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION TYPE lcx_error
+          EXPORTING iv_text = |Cannot read template workbook part { lv_part }|.
+      ENDIF.
+
+      lo_template->add( name = lv_part content = lv_content ).
+    ENDLOOP.
+
+    " Workbook อ้างถึงชีตแรกเท่านั้น
+    DATA(lv_content_types) =
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      && '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      && '<Override PartName="/xl/workbook.xml" ContentType='
+      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+      && '<Override PartName="/xl/worksheets/sheet1.xml" ContentType='
+      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+      && '<Override PartName="/xl/styles.xml" ContentType='
+      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      && '<Override PartName="/xl/sharedStrings.xml" ContentType='
+      && '"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+      && '</Types>'.
+    DATA(lv_root_relationships) =
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      && |<Relationship Id="rId1" Type="{ lc_rel_namespace }/officeDocument" Target="xl/workbook.xml"/>|
+      && '</Relationships>'.
+    DATA(lv_workbook) =
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+      && | xmlns:r="{ lc_rel_namespace }">|
+      && '<bookViews><workbookView activeTab="0"/></bookViews>'
+      && '<sheets><sheet name="Template" sheetId="1" r:id="rId1"/></sheets>'
+      && '</workbook>'.
+    DATA(lv_workbook_relationships) =
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      && |<Relationship Id="rId1" Type="{ lc_rel_namespace }/worksheet" Target="worksheets/sheet1.xml"/>|
+      && |<Relationship Id="rId2" Type="{ lc_rel_namespace }/styles" Target="styles.xml"/>|
+      && |<Relationship Id="rId3" Type="{ lc_rel_namespace }/sharedStrings" Target="sharedStrings.xml"/>|
+      && '</Relationships>'.
+
+    lo_template->add( name    = '[Content_Types].xml'
+                      content = cl_abap_codepage=>convert_to( source = lv_content_types ) ).
+    lo_template->add( name    = '_rels/.rels'
+                      content = cl_abap_codepage=>convert_to( source = lv_root_relationships ) ).
+    lo_template->add( name    = 'xl/workbook.xml'
+                      content = cl_abap_codepage=>convert_to( source = lv_workbook ) ).
+    lo_template->add( name    = 'xl/_rels/workbook.xml.rels'
+                      content = cl_abap_codepage=>convert_to( source = lv_workbook_relationships ) ).
+
+    rv_workbook = lo_template->save( ).
   ENDMETHOD.
 
   METHOD read_first_sheet.
