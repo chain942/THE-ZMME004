@@ -20,9 +20,9 @@
 
 ### Excel Upload
 
-1. เตรียมไฟล์ `.xlsx` บน worksheet แรก แถว 1 เป็นหัวคอลัมน์ แถว 2 เป็นต้นไปเป็นข้อมูล หนึ่งแถวต่อหนึ่ง Batch
+1. เลือก **Excel Upload** แล้วกด **Download Template** เพื่อบันทึกไฟล์ `ZMME004_Template.xlsx` หัวคอลัมน์อยู่ในแถว 1 ให้เริ่มกรอกแถว 2 หนึ่งแถวต่อหนึ่ง Batch
 2. วาง **Material**, **Plant**, **Batch** ในคอลัมน์ A, B, C ตามลำดับ ตั้งแต่คอลัมน์ D ใช้ชื่อเทคนิคของ Characteristic ตาม Batch Class ที่เกี่ยวข้อง
-3. เลือก **Excel Upload** ใช้ F4 ที่ **File name** เพื่อเลือกไฟล์ แล้วกด **Execute (F8)**
+3. ใช้ F4 ที่ **File name** เพื่อเลือกไฟล์ที่กรอกแล้ว จากนั้นกด **Execute (F8)**
 4. ตรวจ **Preview** โดยดูคอลัมน์ **Current** (ค่าใน SAP) คู่กับ **Excel** (ค่าที่ขอแก้) และดูคอลัมน์ **Message** แถวสีเหลืองที่ขึ้น `Ready for update` พร้อมให้บันทึก แถวสีแดงแสดงสาเหตุที่ยังอัปเดตไม่ได้
 5. กด **Update** เพื่อบันทึก **ทุกแถวที่ขึ้น `Ready for update`** รวมถึงแถวที่ Filter ซ่อนอยู่ ถ้าต้องการแก้ไฟล์ก่อน ให้กด **Back** ออกจาก Preview แล้วเลือกไฟล์ใหม่
 6. ใน ALV ผลการบันทึก ไฟเขียวคือ Batch ที่บันทึกสำเร็จ ไฟแดงให้ดู **Message** แล้วแก้เฉพาะรายการที่ผิด โปรแกรมบันทึกแยกทีละ Batch
@@ -101,9 +101,10 @@ flowchart TD
 | `P_ATN1`–`P_ATN5` | Parameter + F4 + ปุ่มล้าง | Characteristic | F4 กรองตาม batch class ของ material บนจอ |
 | `P_VAL1`–`P_VAL5` | Parameter (lower case) | Value | |
 | `P_FILE` | Parameter + F4 | File name | อ่านเฉพาะ sheet แรกของไฟล์ |
+| `ZTPL` | Pushbutton | Download Template | บันทึกไฟล์ .xlsx หัวคอลัมน์ตามตัวอย่าง Z10 โดยเว้นแถวข้อมูลไว้ให้กรอก |
 
 Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Characteristic,
-`M01` Direct Screen Entry, `M02` Excel Upload, `N01`/`N02` ข้อความช่วยกรอก Direct Entry, `B04`/`B05` และ `N03`/`N04` ชื่อหน้าจอ ปุ่ม และข้อความบน Excel Preview
+`M01` Direct Screen Entry, `M02` Excel Upload, `T01` Download Template, `N01`/`N02` ข้อความช่วยกรอก Direct Entry, `B04`/`B05` และ `N03`/`N04` ชื่อหน้าจอ ปุ่ม และข้อความบน Excel Preview
 
 ### Excel layout
 
@@ -192,6 +193,7 @@ Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Ch
 - [ ] Pull ผ่าน abapGit แล้ว syntax check ZMME004 (abaplint ผ่านแล้ว แต่ไม่ได้ตรวจ signature ของ
       `cl_fdt_xl_spreadsheet`, `cl_salv_*`, `cl_gui_frontend_services` เพราะไม่มี stub)
 - [ ] เช็ค text symbols / selection texts ใน SE38 (ส่งมากับ XML แล้ว)
+- [ ] กด Download Template ใน Excel Upload โดยยังไม่ได้เลือกไฟล์ แล้วตรวจหัวคอลัมน์แถว 1 และลองกรอกข้อมูลแถว 2 เพื่อ Upload กลับมา
 - [ ] ทดสอบ Excel บน SAP GUI for HTML: เลือกไฟล์ → Execute → Preview → Back แล้วตรวจว่าไม่มีค่าเปลี่ยนใน `MSC3N`
 - [ ] ทดสอบ Excel Preview ที่มีทั้งแถวพร้อมบันทึกและแถวผิดพลาด แล้วกด Update ตรวจผลใน ALV และ `MSC3N`
 - [ ] ทดสอบเซลล์ว่าง, `BLANK`, `0` ทั้งกรณีตั้งค่าใหม่และแทนค่าเดิม รวมถึง DATE / NUM และ multiple value

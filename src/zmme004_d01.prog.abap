@@ -24,7 +24,16 @@ CLASS lcl_workbook DEFINITION FINAL.
       RETURNING VALUE(rt_rows) TYPE tt_sheet
       RAISING   lcx_error.
 
+    CLASS-METHODS download_template
+      RAISING lcx_error.
+
   PRIVATE SECTION.
+    CONSTANTS c_template_file TYPE string VALUE 'ZMME004_Template.xlsx'.
+
+    CLASS-METHODS create_template
+      RETURNING VALUE(rv_workbook) TYPE xstring
+      RAISING   lcx_error.
+
     CLASS-METHODS open
       IMPORTING iv_file         TYPE string
       RETURNING VALUE(ro_excel) TYPE REF TO cl_fdt_xl_spreadsheet

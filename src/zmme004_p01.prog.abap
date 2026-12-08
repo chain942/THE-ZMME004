@@ -19,6 +19,102 @@ ENDCLASS.
 *&---------------------------------------------------------------------*
 CLASS lcl_workbook IMPLEMENTATION.
 
+  METHOD download_template.
+    DATA: lv_filename TYPE string,
+          lv_path     TYPE string,
+          lv_fullpath TYPE string,
+          lv_action   TYPE i.
+
+    cl_gui_frontend_services=>file_save_dialog(
+      EXPORTING
+        window_title        = TEXT-t01
+        default_extension   = 'xlsx'
+        default_file_name   = c_template_file
+        file_filter         = 'Excel Workbook (*.xlsx)|*.xlsx|'
+        prompt_on_overwrite = abap_true
+      CHANGING
+        filename            = lv_filename
+        path                = lv_path
+        fullpath            = lv_fullpath
+        user_action         = lv_action
+      EXCEPTIONS
+        OTHERS              = 1 ).
+
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = 'Cannot open the template save dialog'.
+    ENDIF.
+
+    IF lv_action <> cl_gui_frontend_services=>action_ok OR lv_fullpath IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_workbook) = create_template( ).
+    DATA(lt_binary)   = cl_bcs_convert=>xstring_to_solix( lv_workbook ).
+
+    cl_gui_frontend_services=>gui_download(
+      EXPORTING
+        filename     = lv_fullpath
+        filetype     = 'BIN'
+        bin_filesize = xstrlen( lv_workbook )
+      CHANGING
+        data_tab     = lt_binary
+      EXCEPTIONS
+        OTHERS       = 1 ).
+
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = |Cannot download { lv_filename }|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD create_template.
+    TYPES: BEGIN OF ty_template_row,
+             matnr    TYPE string,
+             plant    TYPE string,
+             batch    TYPE string,
+             zchem_c  TYPE string,
+             zchem_si TYPE string,
+             zchem_mn TYPE string,
+             zchem_p  TYPE string,
+             zchem_s  TYPE string,
+           END OF ty_template_row.
+
+    DATA: lt_template TYPE STANDARD TABLE OF ty_template_row WITH EMPTY KEY,
+          lt_columns  TYPE if_fdt_doc_spreadsheet=>t_column.
+
+    APPEND INITIAL LINE TO lt_template ASSIGNING FIELD-SYMBOL(<lfs_row>).
+    DATA(lo_row_type) = CAST cl_abap_structdescr(
+      cl_abap_typedescr=>describe_by_data( <lfs_row> ) ).
+
+    LOOP AT lo_row_type->get_components( ) INTO DATA(ls_field).
+      DATA(lv_column) = sy-tabix.
+      APPEND INITIAL LINE TO lt_columns ASSIGNING FIELD-SYMBOL(<lfs_column>).
+      <lfs_column>-id           = lv_column.
+      <lfs_column>-name         = ls_field-name.
+      <lfs_column>-display_name = COND #( WHEN ls_field-name = 'BATCH' THEN 'BATCH NUM'
+                                          ELSE ls_field-name ).
+      <lfs_column>-is_result    = abap_true.
+      <lfs_column>-type         = ls_field-type.
+    ENDLOOP.
+
+    TRY.
+        rv_workbook = cl_fdt_xl_spreadsheet=>if_fdt_doc_spreadsheet~create_document(
+          columns       = lt_columns
+          itab          = REF #( lt_template )
+          iv_call_type  = if_fdt_doc_spreadsheet=>gc_call_dec_table
+          iv_sheet_name = 'Template' ).
+      CATCH cx_fdt_excel_core INTO DATA(lx_excel).
+        RAISE EXCEPTION TYPE lcx_error
+          EXPORTING iv_text = |Cannot create the Excel template: { lx_excel->get_text( ) }|.
+    ENDTRY.
+
+    IF rv_workbook IS INITIAL.
+      RAISE EXCEPTION TYPE lcx_error
+        EXPORTING iv_text = 'Cannot create the Excel template'.
+    ENDIF.
+  ENDMETHOD.
+
   METHOD read_first_sheet.
     FIELD-SYMBOLS <lt_sheet> TYPE STANDARD TABLE.
 
@@ -570,6 +666,14 @@ CLASS lcl_screen IMPLEMENTATION.
         CLEAR: p_atn4, p_val4.
       WHEN 'CLR5'.
         CLEAR: p_atn5, p_val5.
+      WHEN 'ZTPL'.
+        IF r_xls = abap_true.
+          TRY.
+              lcl_workbook=>download_template( ).
+            CATCH lcx_error INTO DATA(lx_error).
+              MESSAGE lx_error TYPE 'S' DISPLAY LIKE 'E'.
+          ENDTRY.
+        ENDIF.
       WHEN 'ONLI'.
         check_input( ).
     ENDCASE.
