@@ -104,7 +104,7 @@ flowchart TD
 | `ZTPL` | Pushbutton | Download Template | บันทึกไฟล์ .xlsx แท็บเดียวแบบ `**header` พร้อมหัวคอลัมน์ตัวอย่าง Z10 |
 
 Text symbols: `B01` Input Method, `B02` Option Update, `B03` File Path, `C01` Characteristic,
-`M01` Direct Screen Entry, `M02` Excel Upload, `T01` Download Template, `N01`/`N02` ข้อความช่วยกรอก Direct Entry, `B04`/`B05` และ `N03`/`N04` ชื่อหน้าจอ ปุ่ม และข้อความบน Excel Preview
+`M01` Direct Screen Entry, `M02` Excel Upload, `T01` Download Template, `N01`/`N02` ข้อความช่วยกรอก Direct Entry, `B04`/`B05` ชื่อหน้าจอ Preview และปุ่ม Update
 
 ### Excel layout
 

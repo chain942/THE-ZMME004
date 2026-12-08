@@ -950,7 +950,7 @@ CLASS lcl_app IMPLEMENTATION.
       EXPORTING
         repid    = sy-repid
         dynnr    = sy-dynnr
-        side     = cl_gui_docking_container=>dock_at_bottom
+        side     = cl_gui_docking_container=>dock_at_top
         ratio    = 85
         lifetime = cl_gui_control=>lifetime_dynpro
       EXCEPTIONS
