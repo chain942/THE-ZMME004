@@ -585,10 +585,15 @@ CLASS lcl_batch_char IMPLEMENTATION.
           EXPORTING iv_text = |{ ls_input-charact } is not in class { rs_prepared-class }|.
       ENDIF.
 
+      DATA(lv_value) = ls_input-value.
+      IF iv_upload = abap_true AND ls_input-excel_numeric = abap_true AND ls_char-atfor = 'CHAR'.
+        lv_value = excel_number_text( lv_value ).
+      ENDIF.
+
       apply_value(
         EXPORTING
           is_char   = ls_char
-          iv_value  = ls_input-value
+          iv_value  = lv_value
           iv_upload = iv_upload
         CHANGING
           cs_values = rs_prepared-proposed ).
@@ -678,8 +683,9 @@ CLASS lcl_batch_char IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD update.
-    DATA: lt_return TYPE bapiret2_t,
-          ls_commit TYPE bapiret2.
+    DATA: lt_return        TYPE bapiret2_t,
+          ls_commit        TYPE bapiret2,
+          lv_update_failed TYPE abap_bool.
 
     TRY.
         DATA(ls_prepared) = prepare_update( iv_matnr  = iv_matnr
@@ -709,10 +715,28 @@ CLASS lcl_batch_char IMPLEMENTATION.
         CONTINUE.
       ENDIF.
 
+      lv_update_failed = abap_true.
+
+      IF iv_upload = abap_true
+        AND ( ls_return-message IS INITIAL
+              OR ( ls_return-id = 'CL' AND ( ls_return-number = '117' OR ls_return-number = '769' ) ) ).
+        CONTINUE.
+      ENDIF.
+
       rs_result-status = ls_return-message.
+      IF iv_upload = abap_true AND ls_return-id IS NOT INITIAL.
+        rs_result-status = |{ ls_return-message } ({ ls_return-id } { ls_return-number })|.
+      ENDIF.
+      EXIT.
+    ENDLOOP.
+
+    IF lv_update_failed = abap_true.
+      IF iv_upload = abap_true AND rs_result-status IS INITIAL.
+        rs_result-status = 'Batch classification update failed'.
+      ENDIF.
       CALL FUNCTION 'BAPI_TRANSACTION_ROLLBACK'.
       RETURN.
-    ENDLOOP.
+    ENDIF.
 
     CALL FUNCTION 'BAPI_TRANSACTION_COMMIT'
       EXPORTING
