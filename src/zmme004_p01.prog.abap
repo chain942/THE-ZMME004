@@ -206,7 +206,9 @@ CLASS lcl_workbook IMPLEMENTATION.
   METHOD read_first_sheet.
     FIELD-SYMBOLS <lt_sheet> TYPE STANDARD TABLE.
 
-    DATA(lo_excel) = open( iv_file ).
+    DATA(lv_workbook) = upload( iv_file ).
+    DATA(lo_excel) = open( iv_file     = iv_file
+                          iv_workbook = lv_workbook ).
 
     lo_excel->if_fdt_doc_spreadsheet~get_worksheet_names(
       IMPORTING worksheet_names = DATA(lt_names) ).
@@ -216,7 +218,8 @@ CLASS lcl_workbook IMPLEMENTATION.
         EXPORTING iv_text = |{ iv_file } has no worksheet|.
     ENDIF.
 
-    DATA(lr_sheet) = lo_excel->if_fdt_doc_spreadsheet~get_itab_from_worksheet( lt_names[ 1 ] ).
+    DATA(lv_sheet_name) = lt_names[ 1 ].
+    DATA(lr_sheet) = lo_excel->if_fdt_doc_spreadsheet~get_itab_from_worksheet( lv_sheet_name ).
     IF lr_sheet IS NOT BOUND.
       RAISE EXCEPTION TYPE lcx_error
         EXPORTING iv_text = |Cannot read the first worksheet of { iv_file }|.
@@ -225,7 +228,7 @@ CLASS lcl_workbook IMPLEMENTATION.
     ASSIGN lr_sheet->* TO <lt_sheet>.
 
     LOOP AT <lt_sheet> ASSIGNING FIELD-SYMBOL(<ls_line>).
-      APPEND INITIAL LINE TO rt_rows ASSIGNING FIELD-SYMBOL(<lt_cells>).
+      APPEND INITIAL LINE TO rs_sheet-rows ASSIGNING FIELD-SYMBOL(<lt_cells>).
 
       DO.
         ASSIGN COMPONENT sy-index OF STRUCTURE <ls_line> TO FIELD-SYMBOL(<lv_cell>).
@@ -238,18 +241,167 @@ CLASS lcl_workbook IMPLEMENTATION.
         APPEND lv_cell TO <lt_cells>.
       ENDDO.
     ENDLOOP.
+
+    rs_sheet-numeric_cells = numeric_cells( iv_workbook   = lv_workbook
+                                            iv_sheet_name = lv_sheet_name ).
   ENDMETHOD.
 
   METHOD open.
-    DATA(lv_xstring) = upload( iv_file ).
-
     TRY.
         ro_excel = NEW #( document_name = iv_file
-                          xdocument     = lv_xstring ).
+                          xdocument     = iv_workbook ).
       CATCH cx_fdt_excel_core.
         RAISE EXCEPTION TYPE lcx_error
           EXPORTING iv_text = |{ iv_file } is not an Excel workbook (.xlsx)|.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD read_zip_xml.
+    DATA lv_xml TYPE xstring.
+
+    io_zip->get(
+      EXPORTING
+        name    = iv_part_name
+      IMPORTING
+        content = lv_xml
+      EXCEPTIONS
+        OTHERS  = 1 ).
+
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+
+    DATA(lo_ixml) = cl_ixml=>create( ).
+    DATA(lo_stream_factory) = lo_ixml->create_stream_factory( ).
+    DATA(lo_document) = lo_ixml->create_document( ).
+    DATA(lo_parser) = lo_ixml->create_parser(
+      stream_factory = lo_stream_factory
+      istream        = lo_stream_factory->create_istream_xstring( string = lv_xml )
+      document       = lo_document ).
+
+    IF lo_parser->parse( ) = 0.
+      ro_document = lo_document.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD sheet_part_name.
+    CONSTANTS lc_relation_namespace TYPE string VALUE
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships'.
+
+    DATA(lo_workbook) = read_zip_xml( io_zip       = io_zip
+                                     iv_part_name = 'xl/workbook.xml' ).
+    DATA(lo_relations) = read_zip_xml( io_zip       = io_zip
+                                      iv_part_name = 'xl/_rels/workbook.xml.rels' ).
+
+    IF lo_workbook IS NOT BOUND OR lo_relations IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    DATA lv_sheet_id TYPE string.
+    DATA(lo_sheets) = lo_workbook->get_elements_by_tag_name_ns( name = 'sheet'
+                                                               uri  = c_spreadsheet_ns ).
+    DATA(lo_sheet_iterator) = lo_sheets->create_iterator( ).
+
+    DO.
+      DATA(lo_sheet) = CAST if_ixml_element( lo_sheet_iterator->get_next( ) ).
+      IF lo_sheet IS NOT BOUND.
+        RETURN.
+      ENDIF.
+      IF lo_sheet->get_attribute_ns( name = 'name' ) = iv_sheet_name.
+        lv_sheet_id = lo_sheet->get_attribute_ns( name = 'id' uri = lc_relation_namespace ).
+        EXIT.
+      ENDIF.
+    ENDDO.
+
+    IF lv_sheet_id IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    DATA(lo_parts) = lo_relations->get_elements_by_tag_name_ns( name = 'Relationship'
+                                                               uri  = c_package_rels_ns ).
+    DATA(lo_part_iterator) = lo_parts->create_iterator( ).
+
+    DO.
+      DATA(lo_part) = CAST if_ixml_element( lo_part_iterator->get_next( ) ).
+      IF lo_part IS NOT BOUND.
+        RETURN.
+      ENDIF.
+      IF lo_part->get_attribute_ns( name = 'Id' ) = lv_sheet_id.
+        DATA(lv_target) = lo_part->get_attribute_ns( name = 'Target' ).
+        IF lv_target IS NOT INITIAL.
+          rv_part_name = COND #( WHEN lv_target(1) = '/' THEN lv_target+1
+                                 ELSE |xl/{ lv_target }| ).
+        ENDIF.
+        RETURN.
+      ENDIF.
+    ENDDO.
+  ENDMETHOD.
+
+  METHOD numeric_cells.
+    CONSTANTS lc_columns TYPE string VALUE 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.
+
+    DATA: lv_column_letters TYPE string,
+          lv_row_digits     TYPE string.
+
+    DATA(lo_zip) = NEW cl_abap_zip( ).
+    lo_zip->load( EXPORTING zip = iv_workbook EXCEPTIONS OTHERS = 1 ).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_part_name) = sheet_part_name( io_zip        = lo_zip
+                                         iv_sheet_name = iv_sheet_name ).
+    IF lv_part_name IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    DATA(lo_document) = read_zip_xml( io_zip       = lo_zip
+                                     iv_part_name = lv_part_name ).
+    IF lo_document IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    DATA(lo_cells) = lo_document->get_elements_by_tag_name_ns( name = 'c'
+                                                              uri  = c_spreadsheet_ns ).
+    DATA(lo_iterator) = lo_cells->create_iterator( ).
+
+    DO.
+      DATA(lo_cell) = CAST if_ixml_element( lo_iterator->get_next( ) ).
+      IF lo_cell IS NOT BOUND.
+        EXIT.
+      ENDIF.
+
+      DATA(lv_type) = lo_cell->get_attribute_ns( name = 't' ).
+      IF lv_type IS NOT INITIAL AND lv_type <> 'n'.
+        CONTINUE.
+      ENDIF.
+
+      DATA(lv_address) = lo_cell->get_attribute_ns( name = 'r' ).
+      FIND PCRE '^([A-Z]{1,3})([1-9][0-9]{0,6})$' IN lv_address
+        SUBMATCHES lv_column_letters lv_row_digits.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+
+      DATA(lo_values) = lo_cell->get_elements_by_tag_name_ns( name = 'v'
+                                                             uri  = c_spreadsheet_ns ).
+      DATA(lo_value) = CAST if_ixml_element( lo_values->get_item( 0 ) ).
+      IF lo_value IS NOT BOUND.
+        CONTINUE.
+      ENDIF.
+
+      DATA(lv_column_number) = 0.
+      DO strlen( lv_column_letters ) TIMES.
+        DATA(lv_offset) = sy-index - 1.
+        lv_column_number = lv_column_number * 26
+                         + find( val = lc_columns sub = lv_column_letters+lv_offset(1) ) + 1.
+      ENDDO.
+
+      DATA(ls_numeric) = VALUE ty_numeric_cell( row_number    = CONV i( lv_row_digits )
+                                                column_number = lv_column_number
+                                                value         = lo_value->get_content_as_string( ) ).
+      INSERT ls_numeric INTO TABLE rt_cells.
+    ENDDO.
   ENDMETHOD.
 
   METHOD upload.
@@ -399,7 +551,10 @@ CLASS lcl_batch_char IMPLEMENTATION.
                                                  iv_type    = lv_type ).
       <lfs_value>-excel   = ls_input-value.
 
-      IF lv_type = 'NUM' AND ls_input-value IS NOT INITIAL.
+      IF ls_input-value IS NOT INITIAL
+        AND ( lv_type = 'NUM'
+              OR ( ( lv_type = 'CHAR' OR lv_type IS INITIAL )
+                   AND ls_input-excel_numeric = abap_true ) ).
         <lfs_value>-excel = excel_number_text( ls_input-value ).
       ENDIF.
     ENDLOOP.
@@ -1018,7 +1173,8 @@ CLASS lcl_app IMPLEMENTATION.
 
     DATA lt_columns TYPE STANDARD TABLE OF ty_column WITH EMPTY KEY.
 
-    DATA(lt_sheet) = lcl_workbook=>read_first_sheet( CONV #( p_file ) ).
+    DATA(ls_sheet) = lcl_workbook=>read_first_sheet( CONV #( p_file ) ).
+    DATA(lt_sheet) = ls_sheet-rows.
     DATA(lv_header_row) = 1.
     DATA(lv_material_col) = 1.
 
@@ -1067,6 +1223,7 @@ CLASS lcl_app IMPLEMENTATION.
 
     " ข้อมูล Batch
     LOOP AT lt_sheet INTO DATA(lt_cells) FROM lv_data_row.
+      DATA(lv_row_number) = sy-tabix.
       DATA(lv_matnr) = VALUE string( lt_cells[ lv_material_col ] OPTIONAL ).
       DATA(lv_plant) = VALUE string( lt_cells[ lv_plant_col ] OPTIONAL ).
       DATA(lv_batch) = VALUE string( lt_cells[ lv_batch_col ] OPTIONAL ).
@@ -1083,9 +1240,17 @@ CLASS lcl_app IMPLEMENTATION.
       alpha_in( EXPORTING iv_text  = to_upper( lv_batch )
                 IMPORTING ev_value = <ls_row>-charg ).
 
-      <ls_row>-values = VALUE #( FOR ls_column IN lt_columns
-                                 ( charact = ls_column-charact
-                                   value   = VALUE #( lt_cells[ ls_column-index ] OPTIONAL ) ) ).
+      LOOP AT lt_columns INTO DATA(ls_column).
+        APPEND INITIAL LINE TO <ls_row>-values ASSIGNING FIELD-SYMBOL(<lfs_value>).
+        <lfs_value>-charact = ls_column-charact.
+        <lfs_value>-value   = VALUE #( lt_cells[ ls_column-index ] OPTIONAL ).
+
+        READ TABLE ls_sheet-numeric_cells ASSIGNING FIELD-SYMBOL(<lfs_numeric_cell>)
+          WITH TABLE KEY row_number    = lv_row_number
+                         column_number = ls_column-index.
+        <lfs_value>-excel_numeric = xsdbool( sy-subrc = 0
+                                           AND <lfs_numeric_cell>-value = <lfs_value>-value ).
+      ENDLOOP.
     ENDLOOP.
   ENDMETHOD.
 
@@ -1246,11 +1411,13 @@ CLASS lcl_app IMPLEMENTATION.
         ASSIGN COMPONENT lv_column OF STRUCTURE <ls_output> TO FIELD-SYMBOL(<lv_value>).
         <lv_value> = VALUE string( ls_row-values[ charact = lv_char ]-value OPTIONAL ).
 
-        IF iv_preview = abap_true AND ls_row-preview_ready = abap_true.
+        IF ls_row-preview_ready = abap_true.
           DATA(ls_preview) = VALUE ty_preview_value(
             ls_row-preview_values[ charact = lv_char ] OPTIONAL ).
           <lv_value> = ls_preview-excel.
+        ENDIF.
 
+        IF iv_preview = abap_true AND ls_row-preview_ready = abap_true.
           lv_column = column_name( iv_index = lv_index iv_prefix = 'O' ).
           ASSIGN COMPONENT lv_column OF STRUCTURE <ls_output> TO <lv_value>.
           <lv_value> = ls_preview-current.

@@ -4,8 +4,9 @@
 TABLES sscrfields.
 
 TYPES: BEGIN OF ty_char_value,
-         charact TYPE atnam,
-         value   TYPE string,
+         charact       TYPE atnam,
+         value         TYPE string,
+         excel_numeric TYPE abap_bool,
        END OF ty_char_value,
        tt_char_value TYPE STANDARD TABLE OF ty_char_value WITH EMPTY KEY.
 

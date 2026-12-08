@@ -17,11 +17,22 @@ ENDCLASS.
 *&---------------------------------------------------------------------*
 CLASS lcl_workbook DEFINITION FINAL.
   PUBLIC SECTION.
-    TYPES tt_sheet TYPE STANDARD TABLE OF string_table WITH EMPTY KEY.
+    TYPES: tt_sheet TYPE STANDARD TABLE OF string_table WITH EMPTY KEY,
+           BEGIN OF ty_numeric_cell,
+             row_number    TYPE i,
+             column_number TYPE i,
+             value         TYPE string,
+           END OF ty_numeric_cell,
+           tt_numeric_cells TYPE HASHED TABLE OF ty_numeric_cell
+             WITH UNIQUE KEY row_number column_number,
+           BEGIN OF ty_sheet,
+             rows          TYPE tt_sheet,
+             numeric_cells TYPE tt_numeric_cells,
+           END OF ty_sheet.
 
     CLASS-METHODS read_first_sheet
-      IMPORTING iv_file        TYPE string
-      RETURNING VALUE(rt_rows) TYPE tt_sheet
+      IMPORTING iv_file         TYPE string
+      RETURNING VALUE(rs_sheet) TYPE ty_sheet
       RAISING   lcx_error.
 
     CLASS-METHODS download_template
@@ -29,6 +40,10 @@ CLASS lcl_workbook DEFINITION FINAL.
 
   PRIVATE SECTION.
     CONSTANTS c_template_file TYPE string VALUE 'ZMME004_Template.xlsx'.
+    CONSTANTS c_spreadsheet_ns TYPE string VALUE
+      'http://schemas.openxmlformats.org/spreadsheetml/2006/main'.
+    CONSTANTS c_package_rels_ns TYPE string VALUE
+      'http://schemas.openxmlformats.org/package/2006/relationships'.
 
     CLASS-METHODS create_template
       RETURNING VALUE(rv_workbook) TYPE xstring.
@@ -41,8 +56,24 @@ CLASS lcl_workbook DEFINITION FINAL.
 
     CLASS-METHODS open
       IMPORTING iv_file         TYPE string
+                iv_workbook     TYPE xstring
       RETURNING VALUE(ro_excel) TYPE REF TO cl_fdt_xl_spreadsheet
       RAISING   lcx_error.
+
+    CLASS-METHODS numeric_cells
+      IMPORTING iv_workbook     TYPE xstring
+                iv_sheet_name  TYPE string
+      RETURNING VALUE(rt_cells) TYPE tt_numeric_cells.
+
+    CLASS-METHODS sheet_part_name
+      IMPORTING io_zip             TYPE REF TO cl_abap_zip
+                iv_sheet_name      TYPE string
+      RETURNING VALUE(rv_part_name) TYPE string.
+
+    CLASS-METHODS read_zip_xml
+      IMPORTING io_zip             TYPE REF TO cl_abap_zip
+                iv_part_name       TYPE string
+      RETURNING VALUE(ro_document) TYPE REF TO if_ixml_document.
 
     CLASS-METHODS upload
       IMPORTING iv_file           TYPE string
